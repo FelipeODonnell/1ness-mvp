@@ -13,8 +13,8 @@ import {
   Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import type { AppStateSnapshot, PersonaId, ProductType, ThemeId } from "../shared/types.ts";
-import { api, clearStoredAccessCode, fmtUsd, getStoredAccessCode } from "./api.ts";
+import type { AppStateSnapshot, PersonaId, ProductType } from "../shared/types.ts";
+import { api, clearStoredAccessCode, getStoredAccessCode } from "./api.ts";
 import { AccessGate } from "./components/AccessGate.tsx";
 import { AdminOverviewView } from "./components/AdminOverviewView.tsx";
 import { AffirmationInboxView } from "./components/AffirmationInboxView.tsx";
@@ -32,7 +32,6 @@ import { TradeCashflowView } from "./components/TradeCashflowView.tsx";
 
 function readInitialQuery(): {
   persona: PersonaId;
-  theme: ThemeId;
   tab?: NavTab;
   modalOpen: boolean;
   inspectTradeId: string | null;
@@ -42,17 +41,14 @@ function readInitialQuery(): {
 } {
   const sp = new URLSearchParams(window.location.search);
   const qp = sp.get("persona") as PersonaId | null;
-  const qt = sp.get("theme") as ThemeId | null;
   const qtab = sp.get("tab") as NavTab | null;
   const qm = sp.get("modal");
   const qins = sp.get("inspect");
   const qact = sp.get("actionTrade");
   const ql = sp.get("learn");
   const qprod = sp.get("product") as ProductType | null;
-  const savedTheme = (localStorage.getItem("1ness_theme") as ThemeId | null) ?? "classic";
   return {
     persona: qp && ["apex_fo", "apex_mo", "meridian_fo", "meridian_mo", "admin"].includes(qp) ? qp : "apex_fo",
-    theme: qt && ["classic", "terminal", "nordic"].includes(qt) ? qt : savedTheme,
     tab:
       qtab && ["admin", "blotter", "affirmation", "cashflows", "margin", "settlement", "clock", "defaults", "ledger"].includes(qtab)
         ? qtab
@@ -71,7 +67,6 @@ function readInitialQuery(): {
 export default function App() {
   const init = readInitialQuery();
   const [persona, setPersona] = useState<PersonaId>(init.persona);
-  const [theme, setTheme] = useState<ThemeId>(init.theme);
   const [state, setState] = useState<AppStateSnapshot | null>(null);
   const [activeTab, setActiveTab] = useState<NavTab>(
     init.tab ??
@@ -88,11 +83,6 @@ export default function App() {
   const [unlocked, setUnlocked] = useState<boolean>(() => Boolean(getStoredAccessCode()));
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
-
-  useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem("1ness_theme", theme);
-  }, [theme]);
 
   useEffect(() => {
     let cancelled = false;
@@ -285,6 +275,9 @@ export default function App() {
       activeTab={activeTab}
       onNavigate={setActiveTab}
       onSelectPersona={handleSelectPersona}
+      onRunNextStep={handleWalkthrough}
+      onReset={() => handleReset("nvda_fresh")}
+      busy={busy}
     />
   );
 
@@ -385,9 +378,7 @@ export default function App() {
     <div className="min-h-screen flex flex-col t-canvas">
       <TopBar
         persona={persona}
-        theme={theme}
         onSelectPersona={handleSelectPersona}
-        onSelectTheme={setTheme}
         onLock={() => {
           clearStoredAccessCode();
           setUnlocked(false);
@@ -398,7 +389,7 @@ export default function App() {
       {/* Global Notification Banner */}
       {notice && (
         <div
-          className={`px-4 py-2 text-xs font-medium flex items-center justify-between max-w-[1460px] w-full mx-auto mt-3 rounded-md border ${
+          className={`px-4 py-2 text-xs font-medium flex items-center justify-between max-w-[1620px] w-full mx-auto mt-3 rounded-md border ${
             notice.type === "ok" ? "t-alert-emerald" : "t-alert-rose"
           }`}
         >
@@ -420,30 +411,19 @@ export default function App() {
         </div>
       )}
 
-      {/* THEME UX 2: BLOOMBERG TERMINAL (Compact KPI Bar + Clean Numbered Function-Key Navigation) */}
-      {theme === "terminal" && (
-        <div className="flex-1 max-w-[1460px] w-full mx-auto px-4 py-3 space-y-3">
-          <div className="t-surface border px-4 py-2 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
-            <div>
-              <span className="text-[10px] uppercase tracking-wider t-heading font-bold block">ACTIVE DESK</span>
-              <span className="font-bold t-text">{state.persona.shortLabel.toUpperCase()} ({state.persona.role})</span>
+      {/* CLASSIC 3-COLUMN LAYOUT: Left Navigation | Main Workspace | Right Guided Tour */}
+      <div className="flex-1 max-w-[1620px] w-full mx-auto px-4 py-4 grid xl:grid-cols-[236px_minmax(0,1fr)_316px] lg:grid-cols-[224px_minmax(0,1fr)] gap-5 items-start">
+        <aside className="t-surface border shadow-xs p-3 space-y-3">
+          <div className="pb-2.5 border-b t-border">
+            <div className="text-[11px] font-bold uppercase tracking-wider t-muted">
+              Active Workspace Role
             </div>
-            <div>
-              <span className="text-[10px] uppercase tracking-wider t-heading font-bold block">CONTRACTS</span>
-              <span className="font-bold num t-text">{state.trades.length} VISIBLE / {state.trades.filter((t) => t.status === "Active").length} ACTIVE</span>
-            </div>
-            <div>
-              <span className="text-[10px] uppercase tracking-wider t-heading font-bold block">PORTFOLIO MTM</span>
-              <span className="font-bold num t-text">{fmtUsd(state.portfolioSummary.netPortfolioMtm, true)}</span>
-            </div>
-            <div>
-              <span className="text-[10px] uppercase tracking-wider t-heading font-bold block">HELD VM POOL</span>
-              <span className="font-bold num t-positive">{fmtUsd(state.portfolioSummary.postedVmNetToMeridian)}</span>
-            </div>
+            <div className="text-xs font-bold t-text mt-0.5">{state.persona.entityName}</div>
+            <div className="text-[11px] t-muted">{state.persona.roleLabel}</div>
           </div>
 
-          <div className="t-surface border p-1.5 flex flex-wrap gap-1">
-            {navItems.map((item, idx) => {
+          <nav className="space-y-1">
+            {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
               return (
@@ -451,133 +431,42 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-mono font-bold transition cursor-pointer ${
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded text-xs font-semibold transition text-left cursor-pointer ${
                     active ? "t-btn-primary" : "t-text t-row-hover"
                   }`}
                 >
-                  <span className="opacity-70">{idx + 1}:</span>
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{item.label}</span>
+                  <span className="flex items-center gap-2">
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{item.label}</span>
+                  </span>
                   {item.badge !== undefined && (
-                    <span className="px-1.5 py-0.2 rounded text-[10px] font-bold t-alert-amber border">
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold t-alert-amber border">
                       {item.badge}
                     </span>
                   )}
                 </button>
               );
             })}
-          </div>
+          </nav>
 
-          <div className="grid lg:grid-cols-[276px_1fr] gap-4 items-start">
-            {tourGuideNode}
-            {mainContent}
-          </div>
-        </div>
-      )}
-
-      {/* THEME UX 3: NORDIC PRIVATE BANK (Clean Contextual Pill Bar + Left Guided Tour Rail) */}
-      {theme === "nordic" && (
-        <div className="flex-1 max-w-[1440px] w-full mx-auto px-5 py-5 space-y-5">
-          <div className="t-surface border shadow-xs px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="text-[10px] font-bold uppercase tracking-widest t-muted">Private Bank Desk</div>
-              <div className="text-sm font-bold t-heading">
-                {state.persona.entityName} &mdash; {state.persona.roleLabel}
-              </div>
+          <div className="pt-2 border-t t-border text-[11px] t-muted space-y-1">
+            <div className="flex items-center gap-1 font-semibold t-text">
+              <Shield className="w-3.5 h-3.5" /> Role &amp; Privacy Isolation
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setActiveTab(item.id)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition cursor-pointer ${
-                      active ? "t-btn-primary border-transparent shadow-xs" : "t-btn-secondary"
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{item.label}</span>
-                    {item.badge !== undefined && (
-                      <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold t-alert-amber border">
-                        {item.badge}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+            <p className="leading-snug">
+              {isAdmin
+                ? "Admin view shows full platform mechanics, live transaction stage diagrams across all trades, and side-by-side private limits."
+                : isFo
+                ? "Front Office sees credit readiness, defaults, live risk, and unwinds—isolated from cash settlement wires and margin pooling."
+                : "Middle Office controls affirmations, legal deviations, Layer 1 cashflows, Layer 2 CSA margin, and dual-auth settlement."}
+            </p>
           </div>
+        </aside>
 
-          <div className="grid lg:grid-cols-[276px_1fr] gap-5 items-start">
-            {tourGuideNode}
-            {mainContent}
-          </div>
-        </div>
-      )}
+        {mainContent}
 
-      {/* THEME UX 1: INSTITUTIONAL CLASSIC (Active Workspace Role Box + Left Guided Tour Box Below) */}
-      {theme === "classic" && (
-        <div className="flex-1 max-w-[1460px] w-full mx-auto px-4 py-4 grid lg:grid-cols-[276px_1fr] gap-5 items-start">
-          <div className="space-y-4">
-            <aside className="t-surface border shadow-xs p-3 space-y-3">
-              <div className="pb-2.5 border-b t-border">
-                <div className="text-[11px] font-bold uppercase tracking-wider t-muted">
-                  Active Workspace Role
-                </div>
-                <div className="text-xs font-bold t-text mt-0.5">{state.persona.entityName}</div>
-                <div className="text-[11px] t-muted">{state.persona.roleLabel}</div>
-              </div>
-
-              <nav className="space-y-1">
-                {navItems.map((item) => {
-                  const Icon = item.icon;
-                  const active = activeTab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setActiveTab(item.id)}
-                      className={`w-full flex items-center justify-between px-2.5 py-2 rounded text-xs font-semibold transition text-left cursor-pointer ${
-                        active ? "t-btn-primary" : "t-text t-row-hover"
-                      }`}
-                    >
-                      <span className="flex items-center gap-2">
-                        <Icon className="w-3.5 h-3.5 shrink-0" />
-                        <span>{item.label}</span>
-                      </span>
-                      {item.badge !== undefined && (
-                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold t-alert-amber border">
-                          {item.badge}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </nav>
-
-              <div className="pt-2 border-t t-border text-[11px] t-muted space-y-1">
-                <div className="flex items-center gap-1 font-semibold t-text">
-                  <Shield className="w-3.5 h-3.5" /> Role &amp; Privacy Isolation
-                </div>
-                <p className="leading-snug">
-                  {isAdmin
-                    ? "Admin view shows full platform mechanics, live transaction stage diagrams across all trades, and side-by-side private limits."
-                    : isFo
-                    ? "Front Office sees credit readiness, defaults, live risk, and unwinds—isolated from cash settlement wires and margin pooling."
-                    : "Middle Office controls affirmations, legal deviations, Layer 1 cashflows, Layer 2 CSA margin, and dual-auth settlement."}
-                </p>
-              </div>
-            </aside>
-
-            {tourGuideNode}
-          </div>
-
-          {mainContent}
-        </div>
-      )}
+        <div className="xl:sticky xl:top-4">{tourGuideNode}</div>
+      </div>
 
       {/* Dynamic Focused New Trade Modal */}
       <NewTradeModal

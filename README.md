@@ -4,7 +4,7 @@ Full-stack implementation of the **1ness** bilateral OTC derivatives post-trade 
 
 ## Architecture
 
-- **Frontend (`src/`)**: React 19 + TypeScript + Tailwind CSS v4 + Vite across 3 UX themes (`Classic`, `Terminal`, `Nordic`), with a session access gate, an 8-step **Guided Tour**, a dedicated **Lifecycle Day Control**, and full ISDA/Term Sheet inspection modals.
+- **Frontend (`src/`)**: React 19 + TypeScript + Tailwind CSS v4 + Vite in an institutional Classic 3-column layout, with a session access gate, a right-hand 8-step **Guided Tour & Next Steps** panel, a dedicated **Lifecycle Day Control**, and full ISDA/Term Sheet inspection modals.
 - **Backend (`server/`)**: Node.js `node:http` REST API (`PORT`, `HOST`, `DB_PATH`, `ACCESS_CODE`) + persistent SQLite (`node:sqlite`) + SHA-256 hash-chained shared ledger (`node:crypto`).
 - **Quantitative & Policy Engine (`shared/`)**: Pure mathematical engine for Actual/360 financing, piecewise resets, dividends, stock splits, portfolio CSA margining (`$0 Threshold / $250,000 MTA / $10,000 Rounding`), Split Disputes, Initial Margin (`$40M Alert / $50M Cap`), collateral haircuts, Wrong-Way Risk enforcement, Option/Swaption activation gates, IRS Atomic Clearing Novation, and Portfolio Compression.
 

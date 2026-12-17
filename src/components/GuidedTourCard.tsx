@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowRight, CheckCircle2, Compass } from "lucide-react";
+import { ArrowDown, ArrowRight, CheckCircle2, Compass, Play, RotateCcw } from "lucide-react";
 import type { AppStateSnapshot, PersonaId } from "../../shared/types.ts";
 
 export type NavTab =
@@ -22,72 +22,64 @@ const PAGE_TOUR_INFO: Record<
   admin: {
     title: "Admin Platform & Live Cycles",
     bullets: [
-      "Maps every stage from Step 1 Pre-Trade Credit & Legal Gate to cryptographic PvP finality.",
-      "Live diagrams show the exact current stage of every active or pending contract in real time.",
-      "Click Learn More on any architecture pillar for actor boundaries and controls.",
+      "Shows all 5 institutional workflow pillars and live status of every active or pending swap.",
+      "Click Learn More on any stage for detailed rules, actor boundaries, and safeguards.",
     ],
   },
   blotter: {
     title: "Position & Valuation Blotter",
     bullets: [
-      "Live view of open shares, reference prices, unrealized MTM, and Actual/360 financing accruals.",
-      "New Trade runs private Step 1 Credit Checks & ISDA auto-detection; Action edits or cancels pending tickets.",
-      "Click Terms & ISDA on any row to inspect the complete Bilateral Confirmation & Legal Schedule.",
+      "Displays live share quantities, reference prices, unrealized MTM, and Actual/360 accruals.",
+      "Front Office books new tickets (New Trade), edits/cancels pending tickets (Action), or proposes unwinds.",
     ],
   },
   affirmation: {
     title: "Middle Office Affirmation Inbox",
     bullets: [
-      "Counterparty Operations verifies economics and approves any highlighted Company Default deviations.",
-      "Price breaks escalate directly back to Front Office without leaving the shared contract.",
-      "Clicking Affirm locks one canonical on-chain record and mints identical CFTC/EMIR reports.",
+      "Counterparty Operations verifies economics, checks highlighted Company Default deviations, and escalates price breaks.",
+      "Clicking Affirm locks a single shared contract and emits identical CFTC/EMIR reports.",
     ],
   },
   cashflows: {
     title: "Layer 1 • Trade-Level Cashflows",
     bullets: [
-      "Administers per-trade upfront fee gates, dividends, 2-for-1 stock splits, partial unwinds, and quarterly resets.",
-      "Tracked strictly per trade so corporate action cash never triggers false margin calls.",
-      "Same-day cashflows pool cleanly before moving to Dual-Authorization Settlement.",
+      "Administers upfront fees, ex-date dividends, stock splits, partial early closes, and quarterly resets per trade.",
+      "Kept separate from Layer 2 Portfolio Margin so corporate action cash never triggers margin calls.",
     ],
   },
   margin: {
     title: "Layer 2 • Portfolio CSA Margin",
     bullets: [
-      "Aggregates unrealized MTM across all open CSA contracts before applying the $0 threshold and $250,000 MTA.",
-      "Handles Split Margin Disputes (Safe Floor vs. Disputed Variance), collateral haircuts, and Wrong-Way Risk blocks.",
-      "Monitors portfolio Initial Margin against the $40M early warning and $50M regulatory cap.",
+      "Aggregates whole-book unrealized MTM vs. $0 Threshold, $250,000 MTA, and $10,000 rounding.",
+      "Enforces Split Disputes, collateral haircuts, overnight interest, and Wrong-Way Risk blocks.",
     ],
   },
   settlement: {
     title: "Atomic PvP Settlement & Ledger",
     bullets: [
       "Requires Dual Authorization from both Apex and Meridian before cash or collateral moves.",
-      "Quarterly Resets pair net payout with simultaneous Layer 2 Variation Margin release.",
-      "Every event appends to the tamper-evident SHA-256 hash-chained audit ledger.",
+      "Quarterly Resets pair net payout with simultaneous Layer 2 Variation Margin release on the SHA-256 ledger.",
     ],
   },
   clock: {
-    title: "Lifecycle Day & Time Control",
+    title: "Lifecycle Day Control",
     bullets: [
-      "Adjust the active valuation day anywhere between Day 0 and Day 365 with one click.",
-      "Moving across days updates daily Actual/360 financing accruals and scenario spot marks automatically.",
-      "Use 1-click Milestone Cards to test Day 12 VM, Day 30 Dividends, Day 45 Splits, Day 60 Close, and Day 90 Reset.",
+      "Adjust the valuation day freely from Day 0 to Day 365 using the slider or 1-click Milestone Cards.",
+      "Updates daily financing accruals and scenario spot marks cleanly across all views.",
     ],
   },
   defaults: {
     title: "Company Defaults & Private Limits",
     bullets: [
-      "Configure Legal-approved standard defaults (85% dividend, Actual/360, disruption fallbacks) to prevent mis-booking.",
-      "Adjust private counterparty, single-stock, and Initial Margin caps used in Step 1 Credit Checks.",
-      "Private credit caps remain strictly isolated inside the owning institution.",
+      "Configure Legal defaults (85% dividend, Actual/360, disruption fallbacks) and private credit limits.",
+      "Private credit caps used in Step 1 remain strictly hidden from the counterparty.",
     ],
   },
   ledger: {
     title: "Shared Immutable Contract Ledger",
     bullets: [
-      "Displays the cryptographic SHA-256 hash-chained log of every trade action visible to your desk.",
-      "Export full timestamped CSV audit trails and verify hash-chain integrity at any time.",
+      "Inspect the cryptographic SHA-256 hash-chained log of every trade action visible to your desk.",
+      "Export CSV audit trails and verify hash-chain integrity anytime.",
     ],
   },
 };
@@ -100,23 +92,39 @@ interface CycleNode {
   state: StageState;
 }
 
+interface NextStepPlan {
+  stageTitle: string;
+  actorBadge: string;
+  steps: string[];
+  primaryAction: { label: string; onClick: () => void } | null;
+}
+
 export function GuidedTourCard({
   state,
   activeTab,
   onNavigate,
   onSelectPersona,
+  onRunNextStep,
+  onReset,
+  busy = false,
 }: {
   state: AppStateSnapshot;
   activeTab: NavTab;
   onNavigate: (tab: NavTab) => void;
   onSelectPersona: (p: PersonaId) => void;
+  onRunNextStep?: () => void;
+  onReset?: () => void;
+  busy?: boolean;
 }) {
   const pageInfo = PAGE_TOUR_INFO[activeTab];
   const primary =
     state.trades.find((t) => t.id === "EQS-2026-NVDA-001") ?? state.trades[0] ?? null;
 
   const pendingCount = state.trades.filter(
-    (t) => t.status === "Pending Affirmation" || t.status === "Pending Credit Approval" || t.status === "Draft"
+    (t) =>
+      t.status === "Pending Affirmation" ||
+      t.status === "Pending Credit Approval" ||
+      t.status === "Draft"
   ).length;
   const activeCount = state.trades.filter(
     (t) => t.status === "Active" || t.status === "Partial Close Proposed"
@@ -228,57 +236,230 @@ export function GuidedTourCard({
     {
       label: "8. Day 90 Reset & Margin Sync",
       sub: resetSettled ? "+$1.34M PvP + $1.26M VM Released" : "Simultaneous Reset + VM Release",
-      state: resetSettled ? "DONE" : hasReset || (hasPartial && state.simulationDay >= 60) ? "CURRENT" : "UPCOMING",
+      state: resetSettled
+        ? "DONE"
+        : hasReset || (hasPartial && state.simulationDay >= 60)
+        ? "CURRENT"
+        : "UPCOMING",
     },
   ];
 
-  // Dynamic role-aware recommendation with quick jump
-  let nextHint = "";
-  let quickAction: { label: string; onClick: () => void } | null = null;
+  // Clear, actionable step-by-step instructions tailored to the exact trade stage & current view
+  let plan: NextStepPlan;
+  const pendingStl = state.settlements.find((s) => s.status === "Pending Dual Auth");
 
-  if (!primary || pendingCount > 0) {
-    if (state.persona.id === "apex_fo") {
-      nextHint =
-        "Review EQS-2026-NVDA-001 or click Action (Edit / Cancel), then switch to Meridian MO to Affirm.";
-      quickAction = {
-        label: "Switch to Meridian MO",
-        onClick: () => onSelectPersona("meridian_mo"),
-      };
-    } else if (state.persona.id === "meridian_mo") {
-      nextHint = "Open Affirmation Inbox and click Affirm Trade to lock the bilateral Day 0 swap.";
-      if (activeTab !== "affirmation") {
-        quickAction = { label: "Open Affirmation Inbox", onClick: () => onNavigate("affirmation") };
-      }
-    } else {
-      nextHint = "EQS-2026-NVDA-001 is Pending Affirmation at Day 0. Switch to Meridian MO to affirm or Apex FO to edit.";
-      quickAction = { label: "Switch to Meridian MO", onClick: () => onSelectPersona("meridian_mo") };
-    }
-  } else if (state.settlements.some((s) => s.status === "Pending Dual Auth")) {
-    nextHint = "Pending Dual-Authorization PvP instruction ready on Settlement & Ledger.";
-    if (activeTab !== "settlement") {
-      quickAction = { label: "Go to Settlement", onClick: () => onNavigate("settlement") };
-    }
+  if (!primary) {
+    plan = {
+      stageTitle: "Step 1–2: Book Your First Trade",
+      actorBadge: "Actor: Apex Front Office Trading",
+      steps: [
+        "Switch to Apex Trading in the top bar.",
+        "Click New Trade on the Blotter to run Step 1 Private Credit & ISDA detection.",
+        "Submit the Equity Swap ticket to route it to Meridian Middle Office.",
+      ],
+      primaryAction:
+        state.persona.id !== "apex_fo"
+          ? { label: "Switch to Apex Trading", onClick: () => onSelectPersona("apex_fo") }
+          : activeTab !== "blotter"
+          ? { label: "Open Blotter", onClick: () => onNavigate("blotter") }
+          : null,
+    };
+  } else if (primary.status === "Pending Credit Approval") {
+    const ownerMo: PersonaId = primary.initiatorEntity === "APEX" ? "apex_mo" : "meridian_mo";
+    plan = {
+      stageTitle: "Step 1: Internal Credit Review Hold",
+      actorBadge: `Actor: ${primary.initiatorEntity} Credit Officer`,
+      steps: [
+        `Switch to ${primary.initiatorEntity === "APEX" ? "Apex" : "Meridian"} Middle Office.`,
+        "Open Affirmation Inbox to inspect the private limit utilization.",
+        "Approve or reject the credit limit override (hidden from counterparty).",
+      ],
+      primaryAction:
+        state.persona.id !== ownerMo
+          ? {
+              label: `Switch to ${primary.initiatorEntity === "APEX" ? "Apex" : "Meridian"} MO`,
+              onClick: () => onSelectPersona(ownerMo),
+            }
+          : activeTab !== "affirmation"
+          ? { label: "Open Affirmation Inbox", onClick: () => onNavigate("affirmation") }
+          : null,
+    };
+  } else if (primary.status === "Pending Affirmation" || pendingCount > 0) {
+    plan = {
+      stageTitle: "Step 3: Counterparty Affirmation (Day 0)",
+      actorBadge: "Actor: Meridian Middle Office",
+      steps:
+        state.persona.id === "meridian_mo"
+          ? [
+              "Review 200,000 NVDA @ $125.00 terms & guided ISDA clauses in Affirmation Inbox.",
+              "Verify there are zero unapproved Company Default deviations.",
+              "Click Affirm Trade to activate the swap and emit CFTC/EMIR reports.",
+            ]
+          : [
+              "Optional: Inspect Terms & ISDA or use Action (Edit / Cancel) on the pending swap.",
+              "Switch to Meridian Middle Office to affirm the counterparty ticket.",
+              "Click Affirm Trade to lock the single shared contract at Day 0.",
+            ],
+      primaryAction:
+        state.persona.id !== "meridian_mo"
+          ? { label: "Switch to Meridian MO", onClick: () => onSelectPersona("meridian_mo") }
+          : activeTab !== "affirmation"
+          ? { label: "Open Affirmation Inbox", onClick: () => onNavigate("affirmation") }
+          : null,
+    };
+  } else if (pendingStl) {
+    const needApex = !pendingStl.approvedByApex;
+    const targetPersona: PersonaId = needApex ? "apex_mo" : "meridian_mo";
+    const targetLabel = needApex ? "Apex Middle Office" : "Meridian Middle Office";
+    plan = {
+      stageTitle: `Dual-Auth Settlement (${pendingStl.cashAmount >= 0 ? `$${pendingStl.cashAmount.toLocaleString()}` : "Pending"})`,
+      actorBadge: `Waiting on: ${targetLabel}`,
+      steps: [
+        `Switch to ${targetLabel} (both sides must sign PvP instructions).`,
+        "Open Net Settlement & Clearing.",
+        `Click Authorize PvP on ${pendingStl.id} to finalize payment.`,
+      ],
+      primaryAction:
+        state.persona.id !== targetPersona
+          ? { label: `Switch to ${targetLabel}`, onClick: () => onSelectPersona(targetPersona) }
+          : activeTab !== "settlement"
+          ? { label: "Open Settlement Queue", onClick: () => onNavigate("settlement") }
+          : null,
+    };
   } else if (!hasVm && state.simulationDay < 12) {
-    nextHint = "Trade is Active. Use Lifecycle Day Control to jump to Day 12 ($131.50) and run Portfolio CSA Margin.";
-    if (activeTab !== "clock") {
-      quickAction = { label: "Open Day Control", onClick: () => onNavigate("clock") };
-    }
+    plan = {
+      stageTitle: "Step 4–5: Portfolio IM Check & Day 12 VM Call",
+      actorBadge: "Actor: Apex or Meridian Middle Office",
+      steps: [
+        "Open Lifecycle Day Control and set the clock to Day 12 (NVDA rises to $131.50).",
+        "Switch to Apex Middle Office → Layer 2 • Portfolio Margin.",
+        "Click Evaluate Daily CSA Margin Call (+$1.255M MTM -> $1,260,000 VM).",
+      ],
+      primaryAction:
+        activeTab !== "clock"
+          ? { label: "Open Lifecycle Day Control", onClick: () => onNavigate("clock") }
+          : state.persona.id !== "apex_mo"
+          ? { label: "Switch to Apex MO", onClick: () => onSelectPersona("apex_mo") }
+          : null,
+    };
+  } else if (!hasVm) {
+    plan = {
+      stageTitle: "Step 5: Generate Day 12 Portfolio VM Call",
+      actorBadge: "Actor: Apex Middle Office",
+      steps: [
+        "Switch to Apex Middle Office and open Layer 2 • Portfolio Margin.",
+        "Click Evaluate Daily CSA Margin Call to trigger the $1,260,000 VM instruction.",
+        "Dual-authorize settlement so cash margin posts into Meridian's CSA pool.",
+      ],
+      primaryAction:
+        state.persona.id !== "apex_mo"
+          ? { label: "Switch to Apex MO", onClick: () => onSelectPersona("apex_mo") }
+          : activeTab !== "margin"
+          ? { label: "Open Layer 2 Margin", onClick: () => onNavigate("margin") }
+          : null,
+    };
   } else if (!hasDiv) {
-    nextHint = "Adjust to Day 30 and record the $0.10/sh Ex-Dividend in Layer 1 • Trade Cashflows.";
-    if (activeTab !== "cashflows") {
-      quickAction = { label: "Open Layer 1 Cashflows", onClick: () => onNavigate("cashflows") };
-    }
+    plan = {
+      stageTitle: "Step 6a: Record Day 30 Ex-Dividend (+$17,000)",
+      actorBadge: "Actor: Meridian or Apex Middle Office",
+      steps: [
+        "Jump to Day 30 in Lifecycle Day Control (if not already at Day 30).",
+        "Open Layer 1 • Trade Cashflows (Middle Office role).",
+        "Click Record Dividend ($0.10/sh) to create +$17,000 per-trade cashflow, then settle.",
+      ],
+      primaryAction:
+        state.simulationDay < 30 && activeTab !== "clock"
+          ? { label: "Jump to Day 30 (Day Control)", onClick: () => onNavigate("clock") }
+          : state.persona.role !== "MIDDLE_OFFICE"
+          ? { label: "Switch to Meridian MO", onClick: () => onSelectPersona("meridian_mo") }
+          : activeTab !== "cashflows"
+          ? { label: "Open Layer 1 Cashflows", onClick: () => onNavigate("cashflows") }
+          : null,
+    };
+  } else if (!hasSplit) {
+    plan = {
+      stageTitle: "Step 6b: Apply Day 45 2-for-1 Stock Split",
+      actorBadge: "Actor: Middle Office (Layer 1)",
+      steps: [
+        "Jump to Day 45 in Lifecycle Day Control.",
+        "Open Layer 1 • Trade Cashflows as Middle Office.",
+        "Click Execute 2:1 Split → scales cleanly to 400,000 sh @ $62.50 ($0 cash).",
+      ],
+      primaryAction:
+        state.simulationDay < 45 && activeTab !== "clock"
+          ? { label: "Jump to Day 45 (Day Control)", onClick: () => onNavigate("clock") }
+          : state.persona.role !== "MIDDLE_OFFICE"
+          ? { label: "Switch to Apex MO", onClick: () => onSelectPersona("apex_mo") }
+          : activeTab !== "cashflows"
+          ? { label: "Open Layer 1 Cashflows", onClick: () => onNavigate("cashflows") }
+          : null,
+    };
+  } else if (primary.status === "Partial Close Proposed") {
+    plan = {
+      stageTitle: "Step 7b: Approve Day 60 Partial Unwind",
+      actorBadge: "Actor: Apex Middle Office",
+      steps: [
+        "Meridian Trading proposed exiting 100,000 shares @ $66.00 (+$350,000 gain).",
+        "Switch to Apex Middle Office → Layer 1 • Trade Cashflows.",
+        "Click Approve Partial Close, then dual-authorize the +$350,000 cash settlement.",
+      ],
+      primaryAction:
+        state.persona.id !== "apex_mo"
+          ? { label: "Switch to Apex MO", onClick: () => onSelectPersona("apex_mo") }
+          : activeTab !== "cashflows"
+          ? { label: "Open Layer 1 Cashflows", onClick: () => onNavigate("cashflows") }
+          : null,
+    };
+  } else if (!hasPartial) {
+    plan = {
+      stageTitle: "Step 7a: Propose Day 60 Partial Early Close",
+      actorBadge: "Actor: Meridian Front Office Trading",
+      steps: [
+        "Jump to Day 60 ($66.00 NVDA spot) via Lifecycle Day Control.",
+        "Switch to Meridian Trading → Position Blotter.",
+        "Click Propose Exit (100,000 sh @ $66.00) to lock in +$350,000 and shrink open size.",
+      ],
+      primaryAction:
+        state.simulationDay < 60 && activeTab !== "clock"
+          ? { label: "Jump to Day 60 (Day Control)", onClick: () => onNavigate("clock") }
+          : state.persona.id !== "meridian_fo"
+          ? { label: "Switch to Meridian Trading", onClick: () => onSelectPersona("meridian_fo") }
+          : activeTab !== "blotter"
+          ? { label: "Open Blotter", onClick: () => onNavigate("blotter") }
+          : null,
+    };
   } else if (!resetSettled) {
-    nextHint = "Step through Day 45 Split, Day 60 Partial Close, and Day 90 Reset + Simultaneous VM Release.";
-    if (activeTab !== "clock") {
-      quickAction = { label: "Open Day Control", onClick: () => onNavigate("clock") };
-    }
+    plan = {
+      stageTitle: "Step 8: Day 90 Reset & Simultaneous Margin Release",
+      actorBadge: "Actor: Middle Office (Dual-Auth PvP)",
+      steps: [
+        "Move to Day 90 ($68.00 spot) via Lifecycle Day Control.",
+        "In Layer 1 • Trade Cashflows (Apex MO), run Quarterly Reset @ $68.00 (+$1,343,489.58).",
+        "Authorize Dual-Auth Settlement to pay reset AND release $1,260,000 VM simultaneously.",
+      ],
+      primaryAction:
+        state.simulationDay < 90 && activeTab !== "clock"
+          ? { label: "Jump to Day 90 (Day Control)", onClick: () => onNavigate("clock") }
+          : state.persona.role !== "MIDDLE_OFFICE"
+          ? { label: "Switch to Apex MO", onClick: () => onSelectPersona("apex_mo") }
+          : activeTab !== "cashflows"
+          ? { label: "Open Layer 1 Cashflows", onClick: () => onNavigate("cashflows") }
+          : null,
+    };
   } else {
-    nextHint =
-      "Q1 Day 90 Reset & Simultaneous Margin Release settled ($0 residual VM). Inspect Settlement & Ledger or Reset Demo.";
-    if (activeTab !== "settlement") {
-      quickAction = { label: "Inspect Settlement Proof", onClick: () => onNavigate("settlement") };
-    }
+    plan = {
+      stageTitle: "Cycle Complete (Q1 Settled & Synced)",
+      actorBadge: "All 8 Workflow Steps Verified DONE",
+      steps: [
+        "Q1 Reset (+$1,343,489.58) settled & $1,260,000 held VM released simultaneously ($0 residual VM).",
+        "Inspect the 22+ SHA-256 hash-chained blocks & CFTC/EMIR UTI reports in Settlement & Clearing.",
+        "Click Reset to Day 0 below whenever you want to replay from the start.",
+      ],
+      primaryAction:
+        activeTab !== "settlement"
+          ? { label: "Inspect Settlement & Ledger", onClick: () => onNavigate("settlement") }
+          : null,
+    };
   }
 
   return (
@@ -293,12 +474,74 @@ export function GuidedTourCard({
         </span>
       </div>
 
-      {/* What This Page Does */}
-      <div className="space-y-1.5">
-        <div className="text-[10px] font-bold uppercase tracking-wider t-muted">
-          What This Page Does &bull; {pageInfo.title}
+      {/* Prominent Next Steps Box Right at the Top */}
+      <div className="rounded-lg t-alert-amber border p-3 space-y-2">
+        <div className="flex items-center justify-between gap-1">
+          <span className="text-[10px] font-extrabold uppercase tracking-wider">
+            What To Do Next
+          </span>
         </div>
-        <ul className="space-y-1.5 text-[11px] t-text leading-snug">
+        <div className="text-xs font-extrabold leading-snug">{plan.stageTitle}</div>
+        <div className="inline-block px-2 py-0.5 rounded t-surface border text-[10px] font-bold t-heading">
+          {plan.actorBadge}
+        </div>
+        <ol className="space-y-1.5 text-[11px] leading-snug">
+          {plan.steps.map((step, i) => (
+            <li key={i} className="flex items-start gap-1.5">
+              <span className="w-4 h-4 rounded-full bg-[#16243E] text-white text-[9px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                {i + 1}
+              </span>
+              <span>{step}</span>
+            </li>
+          ))}
+        </ol>
+
+        <div className="pt-1 space-y-1.5">
+          {plan.primaryAction && (
+            <button
+              type="button"
+              onClick={plan.primaryAction.onClick}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded t-btn-primary text-[11px] font-bold cursor-pointer"
+            >
+              <span>{plan.primaryAction.label}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <div className="flex gap-1.5">
+            {onRunNextStep && !resetSettled && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onRunNextStep}
+                className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1 rounded border t-btn-secondary text-[10.5px] font-semibold disabled:opacity-40 cursor-pointer"
+                title="Automatically execute the next full milestone step in the scenario"
+              >
+                <Play className="w-3 h-3" />
+                Auto-Step
+              </button>
+            )}
+            {onReset && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onReset}
+                className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1 rounded border t-btn-secondary text-[10.5px] font-semibold disabled:opacity-40 cursor-pointer"
+                title="Reset trade lifecycle back to Day 0"
+              >
+                <RotateCcw className="w-3 h-3" />
+                Reset Day 0
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* What This Page Does */}
+      <div className="space-y-1.5 pt-1 border-t t-border">
+        <div className="text-[10px] font-bold uppercase tracking-wider t-muted">
+          This View &bull; {pageInfo.title}
+        </div>
+        <ul className="space-y-1 text-[11px] t-text leading-snug">
           {pageInfo.bullets.map((b, i) => (
             <li key={i} className="flex items-start gap-1.5">
               <span className="t-heading font-bold shrink-0">&bull;</span>
@@ -308,11 +551,11 @@ export function GuidedTourCard({
         </ul>
       </div>
 
-      {/* Live Trade Cycle Stage Diagram */}
+      {/* Live 8-Step Trade Cycle Progress */}
       <div className="pt-2 border-t t-border space-y-1.5">
         <div className="flex items-center justify-between">
           <span className="text-[10px] font-bold uppercase tracking-wider t-muted">
-            Current Trade Stage
+            Full 8-Step Trade Cycle
           </span>
           <span className="text-[10px] font-semibold t-muted num">
             {pendingCount}P &bull; {activeCount}A &bull; {settledCount}S
@@ -354,27 +597,6 @@ export function GuidedTourCard({
             </div>
           ))}
         </div>
-      </div>
-
-      {/* Recommended Next Action */}
-      <div className="pt-2 border-t t-border space-y-2">
-        <div className="text-[10px] font-bold uppercase tracking-wider t-muted">
-          Next Guided Action
-        </div>
-        <div className="flex items-start gap-1.5 text-[11px] t-text leading-snug">
-          <ArrowRight className="w-3.5 h-3.5 t-heading shrink-0 mt-0.5" />
-          <span>{nextHint}</span>
-        </div>
-        {quickAction && (
-          <button
-            type="button"
-            onClick={quickAction.onClick}
-            className="w-full inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded border t-btn-secondary text-[11px] font-bold cursor-pointer"
-          >
-            <span>{quickAction.label}</span>
-            <ArrowRight className="w-3 h-3" />
-          </button>
-        )}
       </div>
     </aside>
   );
