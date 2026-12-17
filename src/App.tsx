@@ -16,11 +16,12 @@ import { useCallback, useEffect, useState } from "react";
 import type { AppStateSnapshot, PersonaId, ProductType } from "../shared/types.ts";
 import { api, clearStoredAccessCode, getStoredAccessCode } from "./api.ts";
 import { AccessGate } from "./components/AccessGate.tsx";
+import { ActiveTradeSidebarCard } from "./components/ActiveTradeSidebarCard.tsx";
 import { AdminOverviewView } from "./components/AdminOverviewView.tsx";
 import { AffirmationInboxView } from "./components/AffirmationInboxView.tsx";
 import { BlotterView } from "./components/BlotterView.tsx";
 import { DefaultsAndLimitsView } from "./components/DefaultsAndLimitsView.tsx";
-import { GuidedTourCard, type NavTab } from "./components/GuidedTourCard.tsx";
+import { GuidedTourCard, type NavTab, type WorkflowFunctionId } from "./components/GuidedTourCard.tsx";
 import { LifecycleClockView } from "./components/LifecycleClockView.tsx";
 import { NewTradeModal } from "./components/NewTradeModal.tsx";
 import { PendingTradeActionModal } from "./components/PendingTradeActionModal.tsx";
@@ -85,6 +86,7 @@ export default function App() {
   const [newTradeOpen, setNewTradeOpen] = useState(init.modalOpen);
   const [inspectTradeId, setInspectTradeId] = useState<string | null>(init.inspectTradeId);
   const [actionTradeId, setActionTradeId] = useState<string | null>(init.actionTradeId);
+  const [selectedActiveTradeId, setSelectedActiveTradeId] = useState<string | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [unlocked, setUnlocked] = useState<boolean>(() => Boolean(getStoredAccessCode()));
   const [welcomeOpen, setWelcomeOpen] = useState(false);
@@ -285,6 +287,14 @@ export default function App() {
         { id: "blotter", label: "Position Blotter (Read-Only)", icon: Table2 },
       ];
 
+  const activeTrade =
+    (selectedActiveTradeId
+      ? state.trades.find((t) => t.id === selectedActiveTradeId)
+      : undefined) ??
+    state.trades.find((t) => t.id === "EQS-2026-NVDA-001") ??
+    state.trades[0] ??
+    null;
+
   const inspectTrade = inspectTradeId
     ? state.trades.find((t) => t.id === inspectTradeId) ?? null
     : null;
@@ -292,15 +302,58 @@ export default function App() {
     ? state.trades.find((t) => t.id === actionTradeId) ?? null
     : null;
 
+  const handleLaunchFunction = (fnId: WorkflowFunctionId) => {
+    if (fnId === "enter_trade") {
+      setPersona("apex_fo");
+      setActiveTab("blotter");
+      setNewTradeOpen(true);
+    } else if (fnId === "edit_cancel_pending") {
+      setPersona("apex_fo");
+      setActiveTab("blotter");
+      const pending = state.trades.find(
+        (t) =>
+          t.initiatorEntity === "APEX" &&
+          (t.status === "Pending Affirmation" ||
+            t.status === "Pending Credit Approval" ||
+            t.status === "Draft")
+      );
+      if (pending) {
+        setActionTradeId(pending.id);
+      } else {
+        setNotice({
+          type: "ok",
+          text: "No pending Apex trade currently awaiting affirmation. Enter a New Trade or switch active trades on the Blotter.",
+        });
+      }
+    } else if (fnId === "affirm_trade") {
+      setPersona("meridian_mo");
+      setActiveTab("affirmation");
+    } else if (fnId === "portfolio_margin") {
+      setPersona("apex_mo");
+      setActiveTab("margin");
+    } else if (fnId === "trade_cashflows") {
+      setPersona("meridian_mo");
+      setActiveTab("cashflows");
+    } else if (fnId === "partial_unwind") {
+      setPersona("meridian_fo");
+      setActiveTab("blotter");
+    } else if (fnId === "dual_auth_settlement") {
+      setPersona("apex_mo");
+      setActiveTab("settlement");
+    } else if (fnId === "adjust_day") {
+      setActiveTab("clock");
+    } else if (fnId === "defaults_limits") {
+      setPersona("apex_mo");
+      setActiveTab("defaults");
+    }
+  };
+
   const tourGuideNode = (
     <GuidedTourCard
       state={state}
       activeTab={activeTab}
-      onNavigate={setActiveTab}
+      onLaunchFunction={handleLaunchFunction}
       onSelectPersona={handleSelectPersona}
-      onRunNextStep={handleWalkthrough}
-      onReset={() => handleReset("nvda_fresh")}
-      busy={busy}
     />
   );
 
@@ -308,21 +361,19 @@ export default function App() {
     <main className="min-w-0">
       {activeTab === "admin" && (
         <AdminOverviewView
-          state={state}
           initialLearnStep={init.learnStep}
           onSelectPersona={handleSelectPersona}
-          onOpenNewTrade={() => setNewTradeOpen(true)}
-          onInspectTrade={(id) => setInspectTradeId(id)}
-          onRunNextStep={handleWalkthrough}
-          onReset={handleReset}
-          onOpenClock={() => setActiveTab("clock")}
-          busy={busy}
         />
       )}
       {activeTab === "blotter" && (
         <BlotterView
           state={state}
           persona={persona}
+          activeTradeId={activeTrade?.id ?? null}
+          onSelectActiveTrade={(id) => {
+            setSelectedActiveTradeId(id);
+            setNotice({ type: "ok", text: `Active Trade in sidebar switched to ${id}.` });
+          }}
           onActionDone={handleActionDone}
           onError={handleError}
           onOpenNewTrade={() => setNewTradeOpen(true)}
@@ -402,14 +453,6 @@ export default function App() {
       <TopBar
         persona={persona}
         onSelectPersona={handleSelectPersona}
-        onOpenGuide={() => setWelcomeOpen(true)}
-        onLock={() => {
-          clearStoredAccessCode();
-          sessionStorage.removeItem(WELCOME_SEEN_KEY);
-          setWelcomeOpen(false);
-          setUnlocked(false);
-          setState(null);
-        }}
       />
 
       {/* Global Notification Banner */}
@@ -437,57 +480,68 @@ export default function App() {
         </div>
       )}
 
-      {/* CLASSIC 3-COLUMN LAYOUT: Left Navigation | Main Workspace | Right Guided Tour */}
-      <div className="flex-1 max-w-[1620px] w-full mx-auto px-4 py-4 grid xl:grid-cols-[236px_minmax(0,1fr)_316px] lg:grid-cols-[224px_minmax(0,1fr)] gap-5 items-start">
-        <aside className="t-surface border shadow-xs p-3 space-y-3">
-          <div className="pb-2.5 border-b t-border">
-            <div className="text-[11px] font-bold uppercase tracking-wider t-muted">
-              Active Workspace Role
+      {/* CLASSIC 3-COLUMN LAYOUT: Left Navigation + Active Trade | Main Workspace | Right Guided Tour */}
+      <div className="flex-1 max-w-[1620px] w-full mx-auto px-4 py-4 grid xl:grid-cols-[260px_minmax(0,1fr)_316px] lg:grid-cols-[248px_minmax(0,1fr)] gap-5 items-start">
+        <div className="space-y-4">
+          <aside className="t-surface border shadow-xs p-3 space-y-3">
+            <div className="pb-2.5 border-b t-border">
+              <div className="text-[11px] font-bold uppercase tracking-wider t-muted">
+                Active Workspace Role
+              </div>
+              <div className="text-xs font-bold t-text mt-0.5">{state.persona.entityName}</div>
+              <div className="text-[11px] t-muted">{state.persona.roleLabel}</div>
             </div>
-            <div className="text-xs font-bold t-text mt-0.5">{state.persona.entityName}</div>
-            <div className="text-[11px] t-muted">{state.persona.roleLabel}</div>
-          </div>
 
-          <nav className="space-y-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded text-xs font-semibold transition text-left cursor-pointer ${
-                    active ? "t-btn-primary" : "t-text t-row-hover"
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <Icon className="w-3.5 h-3.5 shrink-0" />
-                    <span>{item.label}</span>
-                  </span>
-                  {item.badge !== undefined && (
-                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold t-alert-amber border">
-                      {item.badge}
+            <nav className="space-y-1">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveTab(item.id)}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded text-xs font-semibold transition text-left cursor-pointer ${
+                      active ? "t-btn-primary" : "t-text t-row-hover"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{item.label}</span>
                     </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+                    {item.badge !== undefined && (
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold t-alert-amber border">
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
 
-          <div className="pt-2 border-t t-border text-[11px] t-muted space-y-1">
-            <div className="flex items-center gap-1 font-semibold t-text">
-              <Shield className="w-3.5 h-3.5" /> Role &amp; Privacy Isolation
+            <div className="pt-2 border-t t-border text-[11px] t-muted space-y-1">
+              <div className="flex items-center gap-1 font-semibold t-text">
+                <Shield className="w-3.5 h-3.5" /> Role &amp; Privacy Isolation
+              </div>
+              <p className="leading-snug">
+                {isAdmin
+                  ? "Admin view shows the executive overview, all 7 post-trade steps, and how every user view connects."
+                  : isFo
+                  ? "Front Office sees credit readiness, defaults, live risk, and unwinds—isolated from cash settlement wires and margin pooling."
+                  : "Middle Office controls affirmations, legal deviations, Layer 1 cashflows, Layer 2 CSA margin, and dual-auth settlement."}
+              </p>
             </div>
-            <p className="leading-snug">
-              {isAdmin
-                ? "Admin view shows full platform mechanics, live transaction stage diagrams across all trades, and side-by-side private limits."
-                : isFo
-                ? "Front Office sees credit readiness, defaults, live risk, and unwinds—isolated from cash settlement wires and margin pooling."
-                : "Middle Office controls affirmations, legal deviations, Layer 1 cashflows, Layer 2 CSA margin, and dual-auth settlement."}
-            </p>
-          </div>
-        </aside>
+          </aside>
+
+          <ActiveTradeSidebarCard
+            trade={activeTrade}
+            allTradesCount={state.trades.length}
+            state={state}
+            onOpenClock={() => setActiveTab("clock")}
+            onOpenBlotter={() => setActiveTab("blotter")}
+            onInspectTrade={(id) => setInspectTradeId(id)}
+          />
+        </div>
 
         {mainContent}
 
@@ -529,11 +583,11 @@ export default function App() {
           sessionStorage.setItem(WELCOME_SEEN_KEY, "1");
           setWelcomeOpen(false);
         }}
-        onStartAffirmation={() => {
+        onSelectStart={(nextPersona, nextTab) => {
           sessionStorage.setItem(WELCOME_SEEN_KEY, "1");
           setWelcomeOpen(false);
-          setPersona("meridian_mo");
-          setActiveTab("affirmation");
+          setPersona(nextPersona);
+          setActiveTab(nextTab);
         }}
       />
     </div>

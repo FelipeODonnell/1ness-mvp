@@ -1,17 +1,13 @@
-import { BookOpen, Lock, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { PERSONAS } from "../../shared/defaults.ts";
 import type { PersonaId } from "../../shared/types.ts";
 
 export function TopBar({
   persona,
   onSelectPersona,
-  onOpenGuide,
-  onLock,
 }: {
   persona: PersonaId;
   onSelectPersona: (p: PersonaId) => void;
-  onOpenGuide?: () => void;
-  onLock?: () => void;
 }) {
   return (
     <header className="t-header">
@@ -31,7 +27,7 @@ export function TopBar({
           </div>
         </div>
 
-        {/* Clean Controls: 5-Persona View Switcher + Lock */}
+        {/* Clean Controls: 5-Persona View Switcher */}
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="inline-flex flex-wrap rounded-md bg-black/30 p-0.5 border border-white/15">
             {(Object.keys(PERSONAS) as PersonaId[]).map((pid) => {
@@ -59,30 +55,6 @@ export function TopBar({
               );
             })}
           </div>
-
-          {onOpenGuide && (
-            <button
-              type="button"
-              onClick={onOpenGuide}
-              title="Open Demo Walkthrough Guide"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-black/30 border border-white/15 text-[11px] font-semibold text-white/85 hover:bg-white/10 transition cursor-pointer"
-            >
-              <BookOpen className="w-3 h-3" />
-              <span>Guide</span>
-            </button>
-          )}
-
-          {onLock && (
-            <button
-              type="button"
-              onClick={onLock}
-              title="Lock Demo Session"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-black/30 border border-white/15 text-[11px] font-semibold text-white/85 hover:bg-white/10 transition cursor-pointer"
-            >
-              <Lock className="w-3 h-3" />
-              <span>Lock</span>
-            </button>
-          )}
         </div>
       </div>
     </header>

@@ -1,14 +1,15 @@
-import { ArrowRight, BookOpen, CheckCircle2, Compass, Layers, ShieldCheck, X } from "lucide-react";
+import { ArrowRight, CheckCircle2, Compass, Eye, FileCheck2, Table2, X } from "lucide-react";
 import { useEffect } from "react";
+import type { PersonaId } from "../../shared/types.ts";
 
 export function WelcomeGuideModal({
   open,
   onClose,
-  onStartAffirmation,
+  onSelectStart,
 }: {
   open: boolean;
   onClose: () => void;
-  onStartAffirmation: () => void;
+  onSelectStart: (persona: PersonaId, tab: "admin" | "blotter" | "affirmation") => void;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -21,29 +22,6 @@ export function WelcomeGuideModal({
 
   if (!open) return null;
 
-  const pillars = [
-    {
-      step: "Steps 0–2",
-      title: "Pre-Trade Credit & Capture",
-      desc: "Front Office runs private credit limit checks, auto-detects ISDA 2002 Short-Form (or Long-Form), and books with Legal Company Defaults.",
-    },
-    {
-      step: "Step 3",
-      title: "Affirm & Single Record",
-      desc: "Counterparty Middle Office reviews economics & clauses and affirms one shared on-chain contract, auto-emitting identical CFTC/EMIR reports.",
-    },
-    {
-      step: "Steps 4–7",
-      title: "Two-Layer Lifecycle",
-      desc: "Layer 1 handles per-trade dividends, stock splits, and partial unwinds; Layer 2 nets portfolio CSA margin ($250k MTA, Split Disputes, WWR guard, $50M IM cap).",
-    },
-    {
-      step: "Step 8",
-      title: "Simultaneous Reset & Ledger",
-      desc: "Day 90 Quarterly Reset pays net cashflow AND releases held collateral simultaneously on a SHA-256 hash-chained ledger.",
-    },
-  ];
-
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-3 sm:p-5"
@@ -51,11 +29,11 @@ export function WelcomeGuideModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="t-canvas border t-border-strong rounded-xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="t-canvas border t-border-strong rounded-xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
         {/* Top Navy Header */}
         <div className="t-header px-5 py-3.5 flex items-center justify-between border-b t-border shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded bg-amber-400 text-slate-950 font-extrabold text-sm flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded bg-white text-[#16243E] font-extrabold text-sm flex items-center justify-center shrink-0">
               1N
             </div>
             <div>
@@ -63,7 +41,7 @@ export function WelcomeGuideModal({
                 Welcome to 1ness &mdash; OTC Derivatives Post-Trade Demo
               </div>
               <div className="text-[11px] opacity-80">
-                Starting at Step 0 &bull; Day 0 on the Admin Control Tower
+                Bilateral Equities &amp; Rates Post-Trade Workflow (Equity Swaps, Options, IRS &amp; Swaptions)
               </div>
             </div>
           </div>
@@ -77,102 +55,108 @@ export function WelcomeGuideModal({
           </button>
         </div>
 
-        {/* Body */}
-        <div className="p-5 overflow-y-auto space-y-5 text-xs">
-          {/* How the Platform Works */}
-          <div className="space-y-2.5">
-            <div className="text-[11px] font-bold uppercase tracking-wider t-heading flex items-center gap-1.5">
-              <Layers className="w-4 h-4" />
+        {/* Clean Bulleted Overview Body */}
+        <div className="p-5 overflow-y-auto space-y-4 text-xs">
+          <div className="t-surface border rounded-lg p-4 space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wider t-heading">
               How the 1ness Platform Works
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-stretch">
-              {pillars.map((p, idx) => (
-                <div key={p.step} className="flex items-stretch gap-1.5">
-                  <div className="flex-1 t-surface border rounded-lg p-3 space-y-1.5">
-                    <span className="inline-block px-2 py-0.5 rounded t-subtle border text-[10px] font-extrabold t-heading uppercase">
-                      {p.step}
-                    </span>
-                    <div className="font-bold text-xs t-text">{p.title}</div>
-                    <p className="text-[11px] t-muted leading-snug">{p.desc}</p>
-                  </div>
-                  {idx < pillars.length - 1 && (
-                    <div className="hidden md:flex items-center t-muted shrink-0">
-                      <ArrowRight className="w-4 h-4" />
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
+            <ul className="space-y-1.5 t-text leading-relaxed">
+              <li className="flex items-start gap-2">
+                <CheckCircle2 className="w-3.5 h-3.5 t-positive shrink-0 mt-0.5" />
+                <span>
+                  <strong>Single Shared Bilateral Record:</strong> Replaces separate firm books with one private on-chain record for Equity Swaps, Options, IRS, and Swaptions.
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <CheckCircle2 className="w-3.5 h-3.5 t-positive shrink-0 mt-0.5" />
+                <span>
+                  <strong>7 Explicit Post-Trade Steps:</strong> Every stage—Pre-Trade Credit &amp; Legal Check, Capture, Affirmation, Initial Margin Check, Portfolio CSA Margin, Trade Cashflows, and Reset Settlement—is tracked and approved individually.
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <CheckCircle2 className="w-3.5 h-3.5 t-positive shrink-0 mt-0.5" />
+                <span>
+                  <strong>Strict Role &amp; Privacy Isolation:</strong> Front Office Trading handles execution and unwinds (with private credit checks hidden externally), while Middle Office handles affirmations, Layer 1 cashflows, Layer 2 portfolio CSA margin, and Dual-Auth PvP settlement.
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <CheckCircle2 className="w-3.5 h-3.5 t-positive shrink-0 mt-0.5" />
+                <span>
+                  <strong>Cryptographic Audit Trail:</strong> Every contract action is logged to a SHA-256 hash-chained ledger with identical CFTC/EMIR reporting.
+                </span>
+              </li>
+            </ul>
           </div>
 
-          {/* What To Do First */}
-          <div className="t-alert-amber border rounded-lg p-4 space-y-3">
-            <div className="text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1.5">
-              <Compass className="w-4 h-4" />
-              What To Do First (Your Walkthrough Guide)
+          <div className="t-subtle border rounded-lg p-4 space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wider t-heading flex items-center gap-1.5">
+              <Compass className="w-3.5 h-3.5" />
+              What You Can Demo Here
             </div>
-            <ol className="space-y-2 text-xs leading-relaxed">
-              <li className="flex items-start gap-2.5">
-                <span className="w-5 h-5 rounded-full bg-[#16243E] text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                  1
-                </span>
+            <ul className="space-y-1.5 t-text leading-relaxed">
+              <li className="flex items-start gap-2">
+                <span className="font-bold t-heading shrink-0">&bull;</span>
                 <span>
-                  <strong>Start on the Admin Overview (Day 0):</strong> Inspect the 5-stage architecture, click{" "}
-                  <strong>Learn More</strong> on any stage, and view the live cycle diagram of{" "}
-                  <code className="t-code px-1 rounded">EQS-2026-NVDA-001</code> ($25M NVDA Equity Swap).
+                  <strong>Explore the Architecture:</strong> Review the 7 workflow steps and how every user view connects in the <strong>Admin Overview</strong>.
                 </span>
               </li>
-              <li className="flex items-start gap-2.5">
-                <span className="w-5 h-5 rounded-full bg-[#16243E] text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                  2
-                </span>
+              <li className="flex items-start gap-2">
+                <span className="font-bold t-heading shrink-0">&bull;</span>
                 <span>
-                  <strong>Follow the Right-Hand Guided Tour Box:</strong> The <strong>What To Do Next</strong>{" "}
-                  panel on the right tells you which role acts next, exact clicks to advance the trade, and tracks
-                  progress live from <strong>Step 0</strong> through <strong>Step 8</strong>.
+                  <strong>Book, Edit or Cancel Trades:</strong> Use <strong>Trading (Front Office)</strong> to run private credit checks, auto-detect ISDA Short-Form vs. Long-Form, edit pending tickets, or propose partial early closes.
                 </span>
               </li>
-              <li className="flex items-start gap-2.5">
-                <span className="w-5 h-5 rounded-full bg-[#16243E] text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                  3
-                </span>
+              <li className="flex items-start gap-2">
+                <span className="font-bold t-heading shrink-0">&bull;</span>
                 <span>
-                  <strong>Switch Roles &amp; Adjust Days Anytime:</strong> Use the 5 role buttons in the top bar (
-                  <em>Apex Trading</em>, <em>Apex Middle Office</em>, <em>Meridian Trading</em>,{" "}
-                  <em>Meridian Middle Office</em>, <em>Admin</em>) and <strong>Lifecycle Day Control</strong> on the
-                  left to step from Day 0 to Day 90.
+                  <strong>Affirm, Margin &amp; Settle:</strong> Switch to <strong>Middle Office</strong> to affirm swaps, evaluate Portfolio CSA Margin ($250k MTA, Split Disputes, WWR checks), execute Dividends/Splits/Resets, and dual-authorize PvP payouts.
                 </span>
               </li>
-            </ol>
-          </div>
-
-          <div className="t-subtle border rounded-lg px-3.5 py-2.5 flex items-center gap-2 text-[11px] t-muted">
-            <ShieldCheck className="w-4 h-4 t-positive shrink-0" />
-            <span>
-              You can re-open this overview anytime using the <strong>Guide</strong> button in the top navigation bar.
-            </span>
+              <li className="flex items-start gap-2">
+                <span className="font-bold t-heading shrink-0">&bull;</span>
+                <span>
+                  <strong>Track Any Active Trade Live:</strong> Use the left-hand <strong>Active Trade</strong> box to inspect the trade&apos;s exact 7-step stage &amp; current Day, and use the right-hand <strong>Guided Tour</strong> to jump straight to any workflow function.
+                </span>
+              </li>
+            </ul>
           </div>
         </div>
 
-        {/* Footer Actions */}
-        <div className="px-5 py-3.5 border-t t-border t-surface flex flex-wrap items-center justify-end gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={onStartAffirmation}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded border t-btn-secondary text-xs font-bold cursor-pointer"
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>Jump to Step 3: Affirm as Meridian MO</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded t-btn-primary text-xs font-bold cursor-pointer"
-          >
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>Start on Admin Overview (Day 0)</span>
-          </button>
+        {/* Choose Starting Workspace Footer */}
+        <div className="px-5 py-4 border-t t-border t-surface space-y-2.5 shrink-0">
+          <div className="text-[11px] font-bold uppercase tracking-wider t-muted">
+            Select Where to Start:
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <button
+              type="button"
+              onClick={() => onSelectStart("admin", "admin")}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded t-btn-primary text-xs font-bold cursor-pointer"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span>Admin Overview</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectStart("apex_fo", "blotter")}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded border t-btn-secondary text-xs font-bold cursor-pointer"
+            >
+              <Table2 className="w-3.5 h-3.5" />
+              <span>Trading (Front Office)</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectStart("meridian_mo", "affirmation")}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded border t-btn-secondary text-xs font-bold cursor-pointer"
+            >
+              <FileCheck2 className="w-3.5 h-3.5" />
+              <span>Middle Office</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -269,7 +269,7 @@ export function TradeCaptureView({
           {productType === "EQUITY_SWAP" && (
             <>
               <span className="font-bold t-muted flex items-center gap-1 mr-1">
-                <SlidersHorizontal className="w-3 h-3" /> Scenarios:
+                <SlidersHorizontal className="w-3 h-3" /> Example Templates:
               </span>
               <button type="button" onClick={() => applyPreset("msft_pass")} className="px-2 py-1 rounded border t-btn-secondary font-medium cursor-pointer">
                 MSFT $20M Pass

@@ -15,6 +15,8 @@ import { StatusBadge } from "./StatusBadge.tsx";
 export function BlotterView({
   state,
   persona,
+  activeTradeId,
+  onSelectActiveTrade,
   onActionDone,
   onError,
   onOpenNewTrade,
@@ -23,6 +25,8 @@ export function BlotterView({
 }: {
   state: AppStateSnapshot;
   persona: PersonaId;
+  activeTradeId: string | null;
+  onSelectActiveTrade: (tradeId: string) => void;
   onActionDone: (msg: string) => Promise<void>;
   onError: (msg: string) => void;
   onOpenNewTrade?: () => void;
@@ -181,11 +185,29 @@ export function BlotterView({
                 financingNote = `Fee ${sw.feeBps} bps • ${sw.settlementStyle}`;
               }
 
+              const isActiveSelected = tr.id === activeTradeId;
+
               return (
-                <tr key={tr.id} className="t-row-hover align-top">
-                  <td className="py-3 px-3">
+                <tr
+                  key={tr.id}
+                  className={`t-row-hover align-top ${isActiveSelected ? "bg-sky-50/70" : ""}`}
+                >
+                  <td className="py-3 px-3 space-y-1">
                     <div className="font-bold t-text">{tr.id}</div>
                     <div className="text-[11px] font-semibold t-muted">{tr.productType.replace("_", " ")}</div>
+                    {isActiveSelected ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold t-alert-emerald border">
+                        <CheckCircle2 className="w-3 h-3" /> Active Trade
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onSelectActiveTrade(tr.id)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded border t-btn-secondary text-[10px] font-bold cursor-pointer"
+                      >
+                        Set Active
+                      </button>
+                    )}
                   </td>
                   <td className="py-3 px-3">
                     <div className="font-semibold t-text">
