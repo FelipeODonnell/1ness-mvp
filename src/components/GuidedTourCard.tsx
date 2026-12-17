@@ -157,6 +157,11 @@ export function GuidedTourCard({
 
   const stageNodes: CycleNode[] = [
     {
+      label: "0. Platform Overview (Day 0)",
+      sub: !hasAffirmed && state.simulationDay === 0 ? "Start Here on Admin • Ready at Day 0" : "Day 0 Overview Reviewed",
+      state: !hasAffirmed && state.simulationDay === 0 && activeTab === "admin" ? "CURRENT" : "DONE",
+    },
+    {
       label: "1. Pre-Trade Credit & Legal",
       sub: !primary
         ? "Checks Private Caps & ISDA Standing"
@@ -286,7 +291,10 @@ export function GuidedTourCard({
     };
   } else if (primary.status === "Pending Affirmation" || pendingCount > 0) {
     plan = {
-      stageTitle: "Step 3: Counterparty Affirmation (Day 0)",
+      stageTitle:
+        state.persona.id === "admin"
+          ? "Step 0 → Step 3: Start on Admin, Then Affirm (Day 0)"
+          : "Step 3: Counterparty Affirmation (Day 0)",
       actorBadge: "Actor: Meridian Middle Office",
       steps:
         state.persona.id === "meridian_mo"
@@ -294,6 +302,12 @@ export function GuidedTourCard({
               "Review 200,000 NVDA @ $125.00 terms & guided ISDA clauses in Affirmation Inbox.",
               "Verify there are zero unapproved Company Default deviations.",
               "Click Affirm Trade to activate the swap and emit CFTC/EMIR reports.",
+            ]
+          : state.persona.id === "admin"
+          ? [
+              "Explore the 5 architecture stages & live cycle diagram here on Admin (Day 0).",
+              "Optional: Switch to Apex Trading to inspect Terms & ISDA or Action (Edit / Cancel).",
+              "Switch to Meridian Middle Office and click Affirm Trade to activate the $25M NVDA swap.",
             ]
           : [
               "Optional: Inspect Terms & ISDA or use Action (Edit / Cancel) on the pending swap.",
@@ -551,11 +565,11 @@ export function GuidedTourCard({
         </ul>
       </div>
 
-      {/* Live 8-Step Trade Cycle Progress */}
+      {/* Live Trade Cycle Progress (Steps 0 - 8) */}
       <div className="pt-2 border-t t-border space-y-1.5">
         <div className="flex items-center justify-between">
           <span className="text-[10px] font-bold uppercase tracking-wider t-muted">
-            Full 8-Step Trade Cycle
+            Full Trade Cycle (Steps 0 &ndash; 8)
           </span>
           <span className="text-[10px] font-semibold t-muted num">
             {pendingCount}P &bull; {activeCount}A &bull; {settledCount}S

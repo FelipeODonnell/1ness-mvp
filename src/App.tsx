@@ -29,9 +29,13 @@ import { SettlementAndLedgerView } from "./components/SettlementAndLedgerView.ts
 import { TopBar } from "./components/TopBar.tsx";
 import { TradeAgreementModal } from "./components/TradeAgreementModal.tsx";
 import { TradeCashflowView } from "./components/TradeCashflowView.tsx";
+import { WelcomeGuideModal } from "./components/WelcomeGuideModal.tsx";
+
+const WELCOME_SEEN_KEY = "1ness_welcome_seen";
 
 function readInitialQuery(): {
   persona: PersonaId;
+  hasPersonaParam: boolean;
   tab?: NavTab;
   modalOpen: boolean;
   inspectTradeId: string | null;
@@ -47,8 +51,10 @@ function readInitialQuery(): {
   const qact = sp.get("actionTrade");
   const ql = sp.get("learn");
   const qprod = sp.get("product") as ProductType | null;
+  const hasPersonaParam = Boolean(qp && ["apex_fo", "apex_mo", "meridian_fo", "meridian_mo", "admin"].includes(qp));
   return {
-    persona: qp && ["apex_fo", "apex_mo", "meridian_fo", "meridian_mo", "admin"].includes(qp) ? qp : "apex_fo",
+    persona: hasPersonaParam ? (qp as PersonaId) : "admin",
+    hasPersonaParam,
     tab:
       qtab && ["admin", "blotter", "affirmation", "cashflows", "margin", "settlement", "clock", "defaults", "ledger"].includes(qtab)
         ? qtab
@@ -81,6 +87,7 @@ export default function App() {
   const [actionTradeId, setActionTradeId] = useState<string | null>(init.actionTradeId);
   const [authChecked, setAuthChecked] = useState(false);
   const [unlocked, setUnlocked] = useState<boolean>(() => Boolean(getStoredAccessCode()));
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
@@ -93,6 +100,9 @@ export default function App() {
         setUnlocked(false);
       } else {
         setUnlocked(true);
+        if (!sessionStorage.getItem(WELCOME_SEEN_KEY)) {
+          setWelcomeOpen(true);
+        }
       }
       setAuthChecked(true);
     });
@@ -213,8 +223,21 @@ export default function App() {
     return (
       <AccessGate
         onUnlocked={() => {
+          const targetPersona = init.hasPersonaParam ? init.persona : "admin";
+          const targetTab =
+            init.tab ??
+            (targetPersona === "admin"
+              ? "admin"
+              : targetPersona.endsWith("_mo")
+              ? "affirmation"
+              : "blotter");
+          setPersona(targetPersona);
+          setActiveTab(targetTab);
           setUnlocked(true);
-          loadState(persona);
+          if (!init.tab && !init.modalOpen && !init.inspectTradeId && !init.actionTradeId) {
+            setWelcomeOpen(true);
+          }
+          loadState(targetPersona);
         }}
       />
     );
@@ -379,8 +402,11 @@ export default function App() {
       <TopBar
         persona={persona}
         onSelectPersona={handleSelectPersona}
+        onOpenGuide={() => setWelcomeOpen(true)}
         onLock={() => {
           clearStoredAccessCode();
+          sessionStorage.removeItem(WELCOME_SEEN_KEY);
+          setWelcomeOpen(false);
           setUnlocked(false);
           setState(null);
         }}
@@ -494,6 +520,21 @@ export default function App() {
         onClose={() => setActionTradeId(null)}
         onActionDone={handleActionDone}
         onError={handleError}
+      />
+
+      {/* Welcome Walkthrough Pop-Up Shown Immediately on Login */}
+      <WelcomeGuideModal
+        open={welcomeOpen}
+        onClose={() => {
+          sessionStorage.setItem(WELCOME_SEEN_KEY, "1");
+          setWelcomeOpen(false);
+        }}
+        onStartAffirmation={() => {
+          sessionStorage.setItem(WELCOME_SEEN_KEY, "1");
+          setWelcomeOpen(false);
+          setPersona("meridian_mo");
+          setActiveTab("affirmation");
+        }}
       />
     </div>
   );

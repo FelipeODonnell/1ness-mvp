@@ -1,14 +1,16 @@
-import { Lock, Sparkles } from "lucide-react";
+import { BookOpen, Lock, Sparkles } from "lucide-react";
 import { PERSONAS } from "../../shared/defaults.ts";
 import type { PersonaId } from "../../shared/types.ts";
 
 export function TopBar({
   persona,
   onSelectPersona,
+  onOpenGuide,
   onLock,
 }: {
   persona: PersonaId;
   onSelectPersona: (p: PersonaId) => void;
+  onOpenGuide?: () => void;
   onLock?: () => void;
 }) {
   return (
@@ -57,6 +59,18 @@ export function TopBar({
               );
             })}
           </div>
+
+          {onOpenGuide && (
+            <button
+              type="button"
+              onClick={onOpenGuide}
+              title="Open Demo Walkthrough Guide"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-black/30 border border-white/15 text-[11px] font-semibold text-white/85 hover:bg-white/10 transition cursor-pointer"
+            >
+              <BookOpen className="w-3 h-3" />
+              <span>Guide</span>
+            </button>
+          )}
 
           {onLock && (
             <button
