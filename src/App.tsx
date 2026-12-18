@@ -13,7 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import type { AppStateSnapshot, PersonaId, ProductType } from "../shared/types.ts";
+import type { AppStateSnapshot, ParticipantEntityId, PersonaId, ProductType } from "../shared/types.ts";
 import { api, clearStoredAccessCode, getStoredAccessCode } from "./api.ts";
 import { AccessGate } from "./components/AccessGate.tsx";
 import { ActiveTradeSidebarCard } from "./components/ActiveTradeSidebarCard.tsx";
@@ -26,6 +26,10 @@ import { LifecycleClockView } from "./components/LifecycleClockView.tsx";
 import { NewTradeModal } from "./components/NewTradeModal.tsx";
 import { PendingTradeActionModal } from "./components/PendingTradeActionModal.tsx";
 import { PortfolioMarginView } from "./components/PortfolioMarginView.tsx";
+import { MinimalMiddleOfficePage } from "./components/product/MinimalMiddleOfficePage.tsx";
+import { MinimalTradingPage } from "./components/product/MinimalTradingPage.tsx";
+import { ProductLauncherPage } from "./components/product/ProductLauncherPage.tsx";
+import { ProductShell, type ProductRoute } from "./components/product/ProductShell.tsx";
 import { SettlementAndLedgerView } from "./components/SettlementAndLedgerView.tsx";
 import { TopBar } from "./components/TopBar.tsx";
 import { TradeAgreementModal } from "./components/TradeAgreementModal.tsx";
@@ -33,6 +37,14 @@ import { TradeCashflowView } from "./components/TradeCashflowView.tsx";
 import { WelcomeGuideModal } from "./components/WelcomeGuideModal.tsx";
 
 const WELCOME_SEEN_KEY = "1ness_welcome_seen";
+
+function normalizeAppRoute(pathname: string): "/" | ProductRoute {
+  const clean = pathname.replace(/\/+$/, "") || "/";
+  if (clean === "/product") return "/product";
+  if (clean === "/product/trading") return "/product/trading";
+  if (clean === "/product/middle-office") return "/product/middle-office";
+  return "/";
+}
 
 function readInitialQuery(): {
   persona: PersonaId;
@@ -73,7 +85,18 @@ function readInitialQuery(): {
 
 export default function App() {
   const init = readInitialQuery();
-  const [persona, setPersona] = useState<PersonaId>(init.persona);
+  const [routePath, setRoutePath] = useState<"/" | ProductRoute>(() =>
+    normalizeAppRoute(window.location.pathname)
+  );
+  const [productEntity, setProductEntity] = useState<ParticipantEntityId>(() =>
+    normalizeAppRoute(window.location.pathname) === "/product/middle-office" ? "MERIDIAN" : "APEX"
+  );
+  const [persona, setPersona] = useState<PersonaId>(() => {
+    const initialPath = normalizeAppRoute(window.location.pathname);
+    if (initialPath === "/product/trading") return "apex_fo";
+    if (initialPath === "/product/middle-office") return "meridian_mo";
+    return init.persona;
+  });
   const [state, setState] = useState<AppStateSnapshot | null>(null);
   const [activeTab, setActiveTab] = useState<NavTab>(
     init.tab ??
@@ -102,7 +125,10 @@ export default function App() {
         setUnlocked(false);
       } else {
         setUnlocked(true);
-        if (!sessionStorage.getItem(WELCOME_SEEN_KEY)) {
+        if (
+          normalizeAppRoute(window.location.pathname) === "/" &&
+          !sessionStorage.getItem(WELCOME_SEEN_KEY)
+        ) {
           setWelcomeOpen(true);
         }
       }
@@ -127,6 +153,49 @@ export default function App() {
       setNotice({ type: "err", text: e.message ?? "Failed to load platform state" });
     }
   }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const next = normalizeAppRoute(window.location.pathname);
+      setRoutePath(next);
+      if (next === "/product/trading") {
+        setPersona(productEntity === "APEX" ? "apex_fo" : "meridian_fo");
+      } else if (next === "/product/middle-office") {
+        setPersona(productEntity === "APEX" ? "apex_mo" : "meridian_mo");
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [productEntity]);
+
+  const navigatePath = useCallback(
+    (nextPath: "/" | ProductRoute, overrideEntity?: ParticipantEntityId) => {
+      const targetEntity = overrideEntity ?? productEntity;
+      if (overrideEntity) {
+        setProductEntity(overrideEntity);
+      }
+      if (nextPath === "/product/trading") {
+        setPersona(targetEntity === "APEX" ? "apex_fo" : "meridian_fo");
+      } else if (nextPath === "/product/middle-office") {
+        setPersona(targetEntity === "APEX" ? "apex_mo" : "meridian_mo");
+      }
+      if (window.location.pathname !== nextPath) {
+        window.history.pushState({}, "", nextPath);
+      }
+      setRoutePath(nextPath);
+      setNotice(null);
+    },
+    [productEntity]
+  );
+
+  const handleSelectProductEntity = (nextEnt: ParticipantEntityId) => {
+    setProductEntity(nextEnt);
+    if (routePath === "/product/trading") {
+      setPersona(nextEnt === "APEX" ? "apex_fo" : "meridian_fo");
+    } else if (routePath === "/product/middle-office") {
+      setPersona(nextEnt === "APEX" ? "apex_mo" : "meridian_mo");
+    }
+  };
 
   useEffect(() => {
     if (unlocked) {
@@ -225,7 +294,18 @@ export default function App() {
     return (
       <AccessGate
         onUnlocked={() => {
-          const targetPersona = init.hasPersonaParam ? init.persona : "admin";
+          const targetPersona =
+            routePath === "/product/trading"
+              ? productEntity === "APEX"
+                ? "apex_fo"
+                : "meridian_fo"
+              : routePath === "/product/middle-office"
+              ? productEntity === "APEX"
+                ? "apex_mo"
+                : "meridian_mo"
+              : init.hasPersonaParam
+              ? init.persona
+              : "admin";
           const targetTab =
             init.tab ??
             (targetPersona === "admin"
@@ -236,7 +316,13 @@ export default function App() {
           setPersona(targetPersona);
           setActiveTab(targetTab);
           setUnlocked(true);
-          if (!init.tab && !init.modalOpen && !init.inspectTradeId && !init.actionTradeId) {
+          if (
+            routePath === "/" &&
+            !init.tab &&
+            !init.modalOpen &&
+            !init.inspectTradeId &&
+            !init.actionTradeId
+          ) {
             setWelcomeOpen(true);
           }
           loadState(targetPersona);
@@ -448,11 +534,80 @@ export default function App() {
     </main>
   );
 
+  if (routePath !== "/") {
+    return (
+      <>
+        <ProductShell
+          route={routePath}
+          entity={productEntity}
+          state={state}
+          notice={notice}
+          onDismissNotice={() => setNotice(null)}
+          onNavigateProduct={(nextRoute) =>
+            navigatePath(
+              nextRoute,
+              nextRoute === "/product/middle-office" && routePath === "/product"
+                ? "MERIDIAN"
+                : nextRoute === "/product/trading" && routePath === "/product"
+                ? "APEX"
+                : undefined
+            )
+          }
+          onSelectEntity={handleSelectProductEntity}
+          onSetDay={(day, sync) => handleSetDay(day, sync)}
+          onResetDay0={() => handleReset("nvda_fresh")}
+          onExitToDemo={() => navigatePath("/")}
+        >
+          {routePath === "/product" && (
+            <ProductLauncherPage
+              state={state}
+              onLaunchDesk={(r, ent) => navigatePath(r, ent)}
+            />
+          )}
+          {routePath === "/product/trading" && (
+            <MinimalTradingPage
+              state={state}
+              entity={productEntity}
+              onActionDone={handleActionDone}
+              onError={handleError}
+              onInspectTrade={(id) => setInspectTradeId(id)}
+              onActionTrade={(id) => setActionTradeId(id)}
+            />
+          )}
+          {routePath === "/product/middle-office" && (
+            <MinimalMiddleOfficePage
+              state={state}
+              entity={productEntity}
+              onActionDone={handleActionDone}
+              onError={handleError}
+              onInspectTrade={(id) => setInspectTradeId(id)}
+            />
+          )}
+        </ProductShell>
+
+        <TradeAgreementModal
+          trade={inspectTrade}
+          state={state}
+          onClose={() => setInspectTradeId(null)}
+        />
+
+        <PendingTradeActionModal
+          trade={actionTrade}
+          persona={persona}
+          onClose={() => setActionTradeId(null)}
+          onActionDone={handleActionDone}
+          onError={handleError}
+        />
+      </>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col t-canvas">
       <TopBar
         persona={persona}
         onSelectPersona={handleSelectPersona}
+        onOpenProductView={() => navigatePath("/product")}
       />
 
       {/* Global Notification Banner */}
@@ -588,6 +743,11 @@ export default function App() {
           setWelcomeOpen(false);
           setPersona(nextPersona);
           setActiveTab(nextTab);
+        }}
+        onSelectProductRoute={(r) => {
+          sessionStorage.setItem(WELCOME_SEEN_KEY, "1");
+          setWelcomeOpen(false);
+          navigatePath(r, r === "/product/middle-office" ? "MERIDIAN" : "APEX");
         }}
       />
     </div>

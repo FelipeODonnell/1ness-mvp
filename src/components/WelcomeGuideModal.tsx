@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2, Compass, Eye, FileCheck2, Table2, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, CheckCircle2, Compass, Eye, FileCheck2, Table2, X } from "lucide-react";
 import { useEffect } from "react";
 import type { PersonaId } from "../../shared/types.ts";
 
@@ -6,10 +6,12 @@ export function WelcomeGuideModal({
   open,
   onClose,
   onSelectStart,
+  onSelectProductRoute,
 }: {
   open: boolean;
   onClose: () => void;
   onSelectStart: (persona: PersonaId, tab: "admin" | "blotter" | "affirmation") => void;
+  onSelectProductRoute?: (route: "/product" | "/product/trading" | "/product/middle-office") => void;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -157,6 +159,32 @@ export function WelcomeGuideModal({
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
+
+          {onSelectProductRoute && (
+            <div className="pt-2 border-t t-border space-y-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider t-muted">
+                Or Launch Minimalist Standalone Product:
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => onSelectProductRoute("/product/trading")}
+                  className="inline-flex items-center justify-between px-3 py-2 rounded border t-border bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-900 transition cursor-pointer"
+                >
+                  <span>Minimalist Trading Desk</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-slate-500" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectProductRoute("/product/middle-office")}
+                  className="inline-flex items-center justify-between px-3 py-2 rounded border t-border bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-900 transition cursor-pointer"
+                >
+                  <span>Minimalist Middle Office</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-slate-500" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

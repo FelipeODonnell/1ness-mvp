@@ -1,13 +1,15 @@
-import { Sparkles } from "lucide-react";
+import { ArrowUpRight, Sparkles } from "lucide-react";
 import { PERSONAS } from "../../shared/defaults.ts";
 import type { PersonaId } from "../../shared/types.ts";
 
 export function TopBar({
   persona,
   onSelectPersona,
+  onOpenProductView,
 }: {
   persona: PersonaId;
   onSelectPersona: (p: PersonaId) => void;
+  onOpenProductView?: () => void;
 }) {
   return (
     <header className="t-header">
@@ -27,8 +29,18 @@ export function TopBar({
           </div>
         </div>
 
-        {/* Clean Controls: 5-Persona View Switcher */}
+        {/* Clean Controls: Standalone Product Switch + 5-Persona View Switcher */}
         <div className="flex flex-wrap items-center gap-2.5">
+          {onOpenProductView && (
+            <button
+              type="button"
+              onClick={onOpenProductView}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-semibold text-white transition cursor-pointer"
+            >
+              <span>Product View</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          )}
           <div className="inline-flex flex-wrap rounded-md bg-black/30 p-0.5 border border-white/15">
             {(Object.keys(PERSONAS) as PersonaId[]).map((pid) => {
               const p = PERSONAS[pid];
