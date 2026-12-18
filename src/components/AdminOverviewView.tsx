@@ -1,4 +1,5 @@
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
   BookOpen,
@@ -285,30 +286,42 @@ export function AdminOverviewView({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5 items-stretch">
+        <div className="space-y-1.5">
           {PROCESS_STEPS.map((s, idx) => (
-            <div key={s.num} className="flex items-stretch gap-1">
-              <div className="flex-1 t-subtle border rounded-lg p-3 flex flex-col justify-between space-y-2.5">
-                <div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider t-muted">{s.actor}</div>
-                  <div className="text-xs font-bold t-heading mt-0.5 leading-snug">
-                    Step {s.num}: {s.title}
+            <div key={s.num}>
+              <div className="t-subtle border rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-[#16243E] text-white font-extrabold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                    {s.num}
                   </div>
-                  <p className="text-[11px] t-muted mt-1.5 leading-snug">{s.summary}</p>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold t-heading">
+                        Step {s.num}: {s.title}
+                      </span>
+                      <span className="px-2 py-0.5 rounded t-surface border text-[10px] font-bold uppercase tracking-wider t-muted">
+                        {s.actor}
+                      </span>
+                    </div>
+                    <p className="text-xs t-text leading-relaxed mt-0.5">{s.summary}</p>
+                    <p className="text-[11px] t-muted mt-1 num">
+                      <strong>Example:</strong> {s.workedExample}
+                    </p>
+                  </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setLearnModalStep(s.num)}
-                  className="w-full inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded border t-btn-secondary text-[11px] font-bold cursor-pointer"
+                  className="shrink-0 inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded border t-btn-secondary text-xs font-bold cursor-pointer"
                 >
-                  <BookOpen className="w-3 h-3" />
+                  <BookOpen className="w-3.5 h-3.5" />
                   Learn More
-                  <ChevronRight className="w-3 h-3" />
+                  <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
               {idx < PROCESS_STEPS.length - 1 && (
-                <div className="hidden xl:flex items-center t-muted shrink-0">
-                  <ArrowRight className="w-3.5 h-3.5" />
+                <div className="flex justify-center py-1">
+                  <ArrowDown className="w-4 h-4 t-muted" />
                 </div>
               )}
             </div>
