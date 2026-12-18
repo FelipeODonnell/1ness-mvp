@@ -7,7 +7,6 @@ import {
   Download,
   FileText,
   Layers,
-  Link2,
   Scissors,
   ShieldAlert,
   ShieldCheck,
@@ -21,33 +20,32 @@ import type {
   AppStateSnapshot,
   CollateralAssetType,
   CounterpartyId,
-  EquityOptionTerms,
   EquitySwapTerms,
-  IrsTerms,
   ParticipantEntityId,
   PersonaId,
-  SwaptionTerms,
 } from "../../../shared/types.ts";
 import { api, fmtUsd, getStoredAccessCode } from "../../api.ts";
 import { StatusBadge } from "../StatusBadge.tsx";
 
-type MoSection = "affirmations" | "cashflows" | "margin" | "settlement" | "limits";
+export type MoSection = "affirmations" | "cashflows" | "margin" | "settlement" | "limits";
 
 export function MinimalMiddleOfficePage({
   state,
   entity,
+  initialSection = "affirmations",
   onActionDone,
   onError,
   onInspectTrade,
 }: {
   state: AppStateSnapshot;
   entity: ParticipantEntityId;
+  initialSection?: MoSection;
   onActionDone: (msg: string) => Promise<void>;
   onError: (msg: string) => void;
   onInspectTrade: (tradeId: string) => void;
 }) {
   const persona: PersonaId = entity === "APEX" ? "apex_mo" : "meridian_mo";
-  const [section, setSection] = useState<MoSection>("affirmations");
+  const [section, setSection] = useState<MoSection>(initialSection);
 
   // Affirmation escalation
   const [escId, setEscId] = useState<string | null>(null);
@@ -74,13 +72,16 @@ export function MinimalMiddleOfficePage({
     Record<string, { cp: string; stock: string; im: string; pct: string }>
   >({});
 
-  const pendingTrades = state.trades.filter(
+  const equitySwapTrades = state.trades.filter((t) => t.productType === "EQUITY_SWAP");
+  const swapTradeIds = new Set(equitySwapTrades.map((t) => t.id));
+  const swapCashflows = state.cashflows.filter((cf) => swapTradeIds.has(cf.tradeId));
+  const pendingTrades = equitySwapTrades.filter(
     (t) => t.status === "Pending Affirmation" || t.status === "Pending Credit Approval"
   );
   const pendingStlCount = state.settlements.filter((s) => s.status === "Pending Dual Auth").length;
   const openDisputes = state.disputes.filter((d) => d.status !== "Resolved");
   const pendingPartialCloses = state.partialCloseProposals.filter(
-    (p) => p.status === "Pending Approval"
+    (p) => p.status === "Pending Approval" && swapTradeIds.has(p.tradeId)
   );
 
   const previewCall = calcPortfolioMarginCall({
@@ -101,7 +102,7 @@ export function MinimalMiddleOfficePage({
             {entity === "APEX" ? "Apex Bank" : "Meridian Fund"} &mdash; Middle Office
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Affirmations, Layer 1 trade cashflows, Layer 2 portfolio CSA margin, and Atomic PvP clearing.
+            OTC Equity Swap affirmations, Layer 1 corporate actions &amp; resets, Layer 2 portfolio CSA margin, and Atomic PvP settlement.
           </p>
         </div>
 
@@ -363,42 +364,6 @@ export function MinimalMiddleOfficePage({
             </button>
           </div>
 
-          {state.trades.some((t) => t.status === "Pending Upfront Fee") && (
-            <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4 space-y-2">
-              <div className="font-bold text-indigo-950">Upfront Fee Activation Gate</div>
-              {state.trades
-                .filter((t) => t.status === "Pending Upfront Fee")
-                .map((t) => {
-                  const fee =
-                    t.productType === "EQUITY_OPTION"
-                      ? (t.terms as EquityOptionTerms).totalUpfrontFee
-                      : (t.terms as SwaptionTerms).totalUpfrontFee;
-                  return (
-                    <div
-                      key={t.id}
-                      className="bg-white border border-indigo-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2"
-                    >
-                      <span>
-                        <strong>{t.id}</strong> &bull; Day-2 Fee Due: <strong className="num">{fmtUsd(fee)}</strong>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          api
-                            .settleUpfrontFee(persona, t.id)
-                            .then(() => onActionDone(`Day-2 fee settled; ${t.id} is now Active.`))
-                            .catch((e) => onError(e.message))
-                        }
-                        className="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold cursor-pointer"
-                      >
-                        Confirm Fee Receipt
-                      </button>
-                    </div>
-                  );
-                })}
-            </div>
-          )}
-
           {pendingPartialCloses.length > 0 && (
             <div className="bg-cyan-50 border border-cyan-200 rounded-2xl p-4 space-y-2">
               <div className="font-bold text-cyan-950">Partial Close Proposals</div>
@@ -429,8 +394,8 @@ export function MinimalMiddleOfficePage({
           )}
 
           {/* Equity Swap Controls */}
-          {state.trades
-            .filter((t) => t.productType === "EQUITY_SWAP" && t.status === "Active")
+          {equitySwapTrades
+            .filter((t) => t.status === "Active")
             .map((tr) => {
               const s = tr.terms as EquitySwapTerms;
               return (
@@ -543,7 +508,7 @@ export function MinimalMiddleOfficePage({
           {/* Layer 1 Cashflow Schedule Table */}
           <div className="bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/70 font-bold text-slate-800">
-              Trade-Level Cashflow Schedule ({state.cashflows.length})
+              Trade-Level Cashflow Schedule ({swapCashflows.length})
             </div>
             <table className="w-full text-left border-collapse">
               <thead>
@@ -557,14 +522,14 @@ export function MinimalMiddleOfficePage({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {state.cashflows.length === 0 ? (
+                {swapCashflows.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-6 text-center text-slate-400">
                       No trade-level cashflows scheduled yet.
                     </td>
                   </tr>
                 ) : (
-                  state.cashflows.map((cf) => (
+                  swapCashflows.map((cf) => (
                     <tr key={cf.id} className="hover:bg-slate-50/50">
                       <td className="py-2.5 px-4 num font-semibold">Day {cf.day}</td>
                       <td className="py-2.5 px-4 font-semibold text-slate-900">{cf.tradeId}</td>
@@ -691,7 +656,7 @@ export function MinimalMiddleOfficePage({
                       .then((r: any) =>
                         onActionDone(
                           r.dispute
-                            ? `Split Dispute opened: Safe Floor ${fmtUsd(r.dispute.undisputedFloorAmount)}; variance ${fmtUsd(r.dispute.disputedVariance)}.`
+                            ? `Split Dispute opened: Safe Floor ${fmtUsd(r.dispute.undisputedCashSettled)}; variance ${fmtUsd(r.dispute.varianceAmount)}.`
                             : r.settlement
                             ? `Evaluated Portfolio Margin Call ${fmtUsd(r.settlement.cashAmount)}.`
                             : "Evaluated Portfolio Margin — within $250k MTA."
@@ -786,28 +751,6 @@ export function MinimalMiddleOfficePage({
               <span className="font-bold text-slate-800 flex items-center gap-1.5">
                 <Zap className="w-4 h-4" /> Dual-Authorization PvP Settlement Queue ({state.settlements.length})
               </span>
-              {state.trades.some(
-                (t) => t.productType === "IRS" && t.status === "Active" && (t.terms as IrsTerms).clearedStatus === "Bilateral"
-              ) && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    api
-                      .runCompression(persona)
-                      .then((r: any) =>
-                        onActionDone(
-                          r.tornUpCount > 0
-                            ? `Compressed ${r.tornUpCount} IRS trades (${fmtUsd(r.notionalEliminated)} eliminated).`
-                            : "No offsetting IRS pairs eligible for compression."
-                        )
-                      )
-                      .catch((e) => onError(e.message))
-                  }
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-slate-200 bg-white font-semibold cursor-pointer"
-                >
-                  <Link2 className="w-3 h-3" /> Compress IRS
-                </button>
-              )}
             </div>
             <table className="w-full text-left border-collapse">
               <thead>

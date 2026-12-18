@@ -26,7 +26,7 @@ import { LifecycleClockView } from "./components/LifecycleClockView.tsx";
 import { NewTradeModal } from "./components/NewTradeModal.tsx";
 import { PendingTradeActionModal } from "./components/PendingTradeActionModal.tsx";
 import { PortfolioMarginView } from "./components/PortfolioMarginView.tsx";
-import { MinimalMiddleOfficePage } from "./components/product/MinimalMiddleOfficePage.tsx";
+import { MinimalMiddleOfficePage, type MoSection } from "./components/product/MinimalMiddleOfficePage.tsx";
 import { MinimalTradingPage } from "./components/product/MinimalTradingPage.tsx";
 import { ProductLauncherPage } from "./components/product/ProductLauncherPage.tsx";
 import { ProductShell, type ProductRoute } from "./components/product/ProductShell.tsx";
@@ -55,6 +55,8 @@ function readInitialQuery(): {
   actionTradeId: string | null;
   learnStep: number | null;
   initialProduct?: ProductType;
+  initialEntity?: ParticipantEntityId;
+  moTab?: MoSection;
 } {
   const sp = new URLSearchParams(window.location.search);
   const qp = sp.get("persona") as PersonaId | null;
@@ -64,6 +66,8 @@ function readInitialQuery(): {
   const qact = sp.get("actionTrade");
   const ql = sp.get("learn");
   const qprod = sp.get("product") as ProductType | null;
+  const qent = sp.get("entity");
+  const qmo = sp.get("moTab") as MoSection | null;
   const hasPersonaParam = Boolean(qp && ["apex_fo", "apex_mo", "meridian_fo", "meridian_mo", "admin"].includes(qp));
   return {
     persona: hasPersonaParam ? (qp as PersonaId) : "admin",
@@ -80,6 +84,12 @@ function readInitialQuery(): {
       qprod && ["EQUITY_SWAP", "EQUITY_OPTION", "IRS", "SWAPTION"].includes(qprod)
         ? qprod
         : undefined,
+    initialEntity:
+      qent === "APEX" || qent === "MERIDIAN" ? (qent as ParticipantEntityId) : undefined,
+    moTab:
+      qmo && ["affirmations", "cashflows", "margin", "settlement", "limits"].includes(qmo)
+        ? qmo
+        : undefined,
   };
 }
 
@@ -88,13 +98,18 @@ export default function App() {
   const [routePath, setRoutePath] = useState<"/" | ProductRoute>(() =>
     normalizeAppRoute(window.location.pathname)
   );
-  const [productEntity, setProductEntity] = useState<ParticipantEntityId>(() =>
-    normalizeAppRoute(window.location.pathname) === "/product/middle-office" ? "MERIDIAN" : "APEX"
-  );
+  const [productEntity, setProductEntity] = useState<ParticipantEntityId>(() => {
+    if (init.initialEntity) return init.initialEntity;
+    return normalizeAppRoute(window.location.pathname) === "/product/middle-office"
+      ? "MERIDIAN"
+      : "APEX";
+  });
   const [persona, setPersona] = useState<PersonaId>(() => {
     const initialPath = normalizeAppRoute(window.location.pathname);
-    if (initialPath === "/product/trading") return "apex_fo";
-    if (initialPath === "/product/middle-office") return "meridian_mo";
+    const initialEnt =
+      init.initialEntity ?? (initialPath === "/product/middle-office" ? "MERIDIAN" : "APEX");
+    if (initialPath === "/product/trading") return initialEnt === "APEX" ? "apex_fo" : "meridian_fo";
+    if (initialPath === "/product/middle-office") return initialEnt === "APEX" ? "apex_mo" : "meridian_mo";
     return init.persona;
   });
   const [state, setState] = useState<AppStateSnapshot | null>(null);
@@ -568,6 +583,7 @@ export default function App() {
             <MinimalTradingPage
               state={state}
               entity={productEntity}
+              initialModalOpen={init.modalOpen}
               onActionDone={handleActionDone}
               onError={handleError}
               onInspectTrade={(id) => setInspectTradeId(id)}
@@ -578,6 +594,7 @@ export default function App() {
             <MinimalMiddleOfficePage
               state={state}
               entity={productEntity}
+              initialSection={init.moTab}
               onActionDone={handleActionDone}
               onError={handleError}
               onInspectTrade={(id) => setInspectTradeId(id)}

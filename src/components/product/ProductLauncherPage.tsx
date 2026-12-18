@@ -9,8 +9,9 @@ export function ProductLauncherPage({
   state: AppStateSnapshot;
   onLaunchDesk: (route: ProductRoute, entity: ParticipantEntityId) => void;
 }) {
-  const pendingAffirm = state.trades.filter((t) => t.status === "Pending Affirmation").length;
-  const activeCount = state.trades.filter((t) => t.status === "Active").length;
+  const equitySwapTrades = state.trades.filter((t) => t.productType === "EQUITY_SWAP");
+  const pendingAffirm = equitySwapTrades.filter((t) => t.status === "Pending Affirmation").length;
+  const activeCount = equitySwapTrades.filter((t) => t.status === "Active").length;
 
   return (
     <div className="max-w-4xl mx-auto py-6 space-y-8">
@@ -41,13 +42,13 @@ export function ProductLauncherPage({
             <div>
               <h2 className="text-lg font-bold text-slate-900">1ness Trading</h2>
               <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                Fast OTC capture with Example Templates, real-time private credit gating, ISDA Short-Form/Long-Form detection, pending edit/cancel controls, and partial unwinds.
+                Complete OTC Equity Swap capture with Example Templates, full term sheet conventions, real-time private credit gating, ISDA Short-Form/Long-Form detection, and partial unwinds.
               </p>
             </div>
             <ul className="space-y-1.5 text-xs text-slate-600 pt-1">
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span>Book Equity Swaps, Options, IRS &amp; Swaptions</span>
+                <span>Complete OTC Equity Swap Term Sheet &amp; Guided Clauses</span>
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -138,7 +139,7 @@ export function ProductLauncherPage({
       <div className="bg-white border border-slate-200 rounded-xl px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
         <div className="flex items-center gap-4 num">
           <span>
-            <strong className="text-slate-800">{state.trades.length}</strong> Shared Contract(s)
+            <strong className="text-slate-800">{equitySwapTrades.length}</strong> Shared Equity Swap(s)
           </span>
           <span>&bull;</span>
           <span>

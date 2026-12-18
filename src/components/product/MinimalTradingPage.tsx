@@ -3,12 +3,9 @@ import { useState } from "react";
 import { calcSwapAccruedFinancing } from "../../../shared/math.ts";
 import type {
   AppStateSnapshot,
-  EquityOptionTerms,
   EquitySwapTerms,
-  IrsTerms,
   ParticipantEntityId,
   PersonaId,
-  SwaptionTerms,
 } from "../../../shared/types.ts";
 import { api, fmtUsd } from "../../api.ts";
 import { StatusBadge } from "../StatusBadge.tsx";
@@ -17,6 +14,7 @@ import { MinimalTradeModal } from "./MinimalTradeModal.tsx";
 export function MinimalTradingPage({
   state,
   entity,
+  initialModalOpen = false,
   onActionDone,
   onError,
   onInspectTrade,
@@ -24,28 +22,35 @@ export function MinimalTradingPage({
 }: {
   state: AppStateSnapshot;
   entity: ParticipantEntityId;
+  initialModalOpen?: boolean;
   onActionDone: (msg: string) => Promise<void>;
   onError: (msg: string) => void;
   onInspectTrade: (tradeId: string) => void;
   onActionTrade: (tradeId: string) => void;
 }) {
   const persona: PersonaId = entity === "APEX" ? "apex_fo" : "meridian_fo";
-  const [newTradeOpen, setNewTradeOpen] = useState(false);
+  const [newTradeOpen, setNewTradeOpen] = useState(initialModalOpen);
   const [unwindTradeId, setUnwindTradeId] = useState<string | null>(null);
   const [closeShares, setCloseShares] = useState("100000");
   const [exitPrice, setExitPrice] = useState("66.00");
   const [confirmedPrices, setConfirmedPrices] = useState<Record<string, string>>({});
 
-  const openEscalations = state.escalations.filter((e) => e.status === "Open");
+  const equitySwapTrades = state.trades.filter((t) => t.productType === "EQUITY_SWAP");
+  const swapTradeIds = new Set(equitySwapTrades.map((t) => t.id));
+  const openEscalations = state.escalations.filter(
+    (e) => e.status === "Open" && swapTradeIds.has(e.tradeId)
+  );
 
-  const totalNotional = state.trades.reduce((acc, tr) => {
+  const totalNotional = equitySwapTrades.reduce((acc, tr) => {
     if (tr.status === "Settled / Terminated") return acc;
-    if (tr.productType === "EQUITY_SWAP") return acc + (tr.terms as EquitySwapTerms).openNotional;
-    if (tr.productType === "EQUITY_OPTION") return acc + (tr.terms as EquityOptionTerms).strikeNotional;
-    return acc + (tr.terms as IrsTerms | SwaptionTerms).notional;
+    return acc + (tr.terms as EquitySwapTerms).openNotional;
   }, 0);
 
-  const pendingCount = state.trades.filter(
+  const netSwapMtm = state.portfolioSummary.tradeBreakdown
+    .filter((b) => swapTradeIds.has(b.tradeId))
+    .reduce((acc, b) => acc + b.mtmToMeridian, 0);
+
+  const pendingCount = equitySwapTrades.filter(
     (t) =>
       t.status === "Pending Affirmation" ||
       t.status === "Pending Credit Approval" ||
@@ -73,7 +78,7 @@ export function MinimalTradingPage({
             {entity === "APEX" ? "Apex Bank" : "Meridian Fund"} &mdash; Trading Desk
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Live positions, unrealized MTM, and pre-trade credit &amp; ISDA execution.
+            OTC Equity Swap positions, live unrealized MTM, and pre-trade credit &amp; ISDA execution.
           </p>
         </div>
         <button
@@ -96,10 +101,10 @@ export function MinimalTradingPage({
           <div className="text-[11px] font-medium text-slate-400">Net Unrealized MTM</div>
           <div
             className={`text-2xl font-bold num mt-1 ${
-              state.portfolioSummary.netPortfolioMtm >= 0 ? "text-emerald-700" : "text-rose-700"
+              netSwapMtm >= 0 ? "text-emerald-700" : "text-rose-700"
             }`}
           >
-            {fmtUsd(state.portfolioSummary.netPortfolioMtm, true)}
+            {fmtUsd(netSwapMtm, true)}
           </div>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
@@ -170,36 +175,20 @@ export function MinimalTradingPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {state.trades.map((tr) => {
+              {equitySwapTrades.map((tr) => {
                 const bd = state.portfolioSummary.tradeBreakdown.find((b) => b.tradeId === tr.id);
                 const mtm = bd?.mtmToMeridian ?? 0;
 
-                let summary = "";
-                let subline = "";
-                if (tr.productType === "EQUITY_SWAP") {
-                  const s = tr.terms as EquitySwapTerms;
-                  const coveredDays = s.completedSegmentsInPeriod.reduce((a, seg) => a + seg.days, 0);
-                  const curDays = Math.max(0, state.simulationDay - s.currentResetStartDay - coveredDays);
-                  const segs = [
-                    ...s.completedSegmentsInPeriod,
-                    ...(curDays > 0 ? [{ fromDay: 0, toDay: state.simulationDay, days: curDays, notional: s.openNotional }] : []),
-                  ];
-                  const accFin = calcSwapAccruedFinancing(segs, s.allInFinancingRatePct);
-                  summary = `${s.openShares.toLocaleString()} ${s.ticker} @ $${s.referencePrice.toFixed(2)} (Spot $${s.currentSpotPrice.toFixed(2)}) • ${fmtUsd(s.openNotional)}`;
-                  subline = `${s.allInFinancingRatePct}% (${s.dayCount}) • Accrued: -${fmtUsd(accFin)} • ${s.netDividendPct}% Div`;
-                } else if (tr.productType === "EQUITY_OPTION") {
-                  const o = tr.terms as EquityOptionTerms;
-                  summary = `${o.shares.toLocaleString()} ${o.ticker} $${o.strikePrice} ${o.optionType} (Spot $${o.currentSpotPrice.toFixed(2)})`;
-                  subline = `Upfront Fee ${fmtUsd(o.totalUpfrontFee)} • 1-Way Margin`;
-                } else if (tr.productType === "IRS") {
-                  const ir = tr.terms as IrsTerms;
-                  summary = `${fmtUsd(ir.notional)} ${ir.maturityYears}Y IRS @ ${ir.fixedRatePct}%`;
-                  subline = `${ir.floatingBenchmark} • Shift +${ir.currentRateShiftBps} bps`;
-                } else {
-                  const sw = tr.terms as SwaptionTerms;
-                  summary = `${fmtUsd(sw.notional)} ${sw.optionTenor}x${sw.swapTenor} ${sw.swaptionType} @ ${sw.strikeRatePct}%`;
-                  subline = `Fee ${sw.feeBps} bps • ${sw.settlementStyle}`;
-                }
+                const s = tr.terms as EquitySwapTerms;
+                const coveredDays = s.completedSegmentsInPeriod.reduce((a, seg) => a + seg.days, 0);
+                const curDays = Math.max(0, state.simulationDay - s.currentResetStartDay - coveredDays);
+                const segs = [
+                  ...s.completedSegmentsInPeriod,
+                  ...(curDays > 0 ? [{ fromDay: 0, toDay: state.simulationDay, days: curDays, notional: s.openNotional }] : []),
+                ];
+                const accFin = calcSwapAccruedFinancing(segs, s.allInFinancingRatePct);
+                const summary = `${s.openShares.toLocaleString()} ${s.ticker} @ $${s.referencePrice.toFixed(2)} (Spot $${s.currentSpotPrice.toFixed(2)}) • ${fmtUsd(s.openNotional)}`;
+                const subline = `${s.allInFinancingRatePct}% (${s.dayCount}) • Accrued: -${fmtUsd(accFin)} • ${s.netDividendPct}% Div`;
 
                 const canEditPending =
                   tr.initiatorEntity === entity &&
